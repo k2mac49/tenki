@@ -105,8 +105,9 @@ const SPOTS=[
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
-const now=new Date();
-const today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+// 開きっぱなしで日付をまたいでも「今日」がずれないよう、取得のたびに決め直す
+let now,today;
+function setNow(){now=new Date();today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`}
 const DOW='日月火水木金土';
 const r1=v=>v==null?'–':(Math.round(v*10)/10);
 const r0=v=>v==null?'–':Math.round(v);
@@ -126,6 +127,7 @@ function url(){
 
 async function load(){
   $('err').textContent='';$('stamp').textContent='取得中…';
+  setNow();
   try{
     const res=await fetch(url());
     if(!res.ok)throw new Error('HTTP '+res.status);
@@ -156,7 +158,10 @@ function prep(d,s){
   const from=`${d7.getFullYear()}-${pad(d7.getMonth()+1)}-${pad(d7.getDate())}`;
   const days=all.filter(x=>x.t>=from);
   const sum30=all.filter(x=>x.t<today).reduce((a,x)=>a+x.snow,0);
-  return {s,days,sum30,hours:H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]}))};
+  // グラフは表と同じ期間（過去7日＋今後10日）に絞る。直近30日合計のために過去30日を取っているが、
+  // そのまま描くと画面の3/4が過去になり、予報部分が縮んで日付ラベルも重なるため
+  const hours=H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]})).filter(h=>h.t>=from);
+  return {s,days,sum30,hours};
 }
 
 function head(t){
@@ -203,7 +208,7 @@ function detail(){
   const x=data[sel];
   $('dtitle').textContent=`詳細：${x.s.n}（標高${x.s.el}m想定）`;
   $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th></tr></thead><tbody>${
-    x.days.map(d=>`<tr class="${d.t<today?'past':''}" style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td></tr>`).join('')
+    x.days.map(d=>`<tr style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
