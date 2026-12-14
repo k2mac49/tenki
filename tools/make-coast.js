@@ -1,11 +1,16 @@
 // map.html に埋め込む海岸線データを作る。
 // 入力：Natural Earth 50m land（パブリックドメイン）の GeoJSON
 //   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson
-// 使い方：node tools/make-coast.js ne_50m_land.geojson > coast.json
-// 地図の表示範囲より1〜2°広く切り抜くことで、切り口の直線が画面の外に出て描かれずに済む。
+//   東北の拡大用は 10m（ne_10m_land.geojson）を使う
+// 使い方：node tools/make-coast.js 入力.geojson 西 東 南 北 間引き幅 最小面積 > coast.json
+//   日本付近：node tools/make-coast.js ne_50m_land.geojson 126 150 28 48 0.02 0.003
+//   東北　　：node tools/make-coast.js ne_10m_land.geojson 136 144.5 36 42.8 0.006 0.0004
+// 地図の表示範囲より広めに切り抜くことで、切り口の直線が画面の外に出て描かれずに済む。
 const fs = require('fs');
-const BOX = { w: 126, e: 150, s: 28, n: 48 };
-const TOL = 0.02; // 間引きの許容幅（度）。1°格子の気象データに対して十分細かい
+const [, , SRC, W = 126, E = 150, S = 28, N = 48, TOL0 = 0.02, MINA = 0.003] = process.argv;
+const BOX = { w: +W, e: +E, s: +S, n: +N };
+const TOL = +TOL0;   // 間引きの許容幅（度）。気象データの格子より十分細かければよい
+const MIN_AREA = +MINA; // これより小さい島は落とす（格子より小さく、描いても意味がない）
 
 // Sutherland–Hodgman で多角形を矩形に切り抜く
 function clip(ring) {
@@ -47,7 +52,7 @@ function simplify(pts) {
 }
 function area(r) { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s / 2); }
 
-const gj = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const gj = JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const rings = [];
 for (const f of gj.features) {
   const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
@@ -61,8 +66,9 @@ for (const f of gj.features) {
     let k = 0, md = 0;
     r.forEach((p, i) => { const d = Math.hypot(p[0] - r[0][0], p[1] - r[0][1]); if (d > md) { md = d; k = i; } });
     r = [...simplify(r.slice(0, k + 1)).slice(0, -1), ...simplify([...r.slice(k), r[0]]).slice(0, -1)];
-    if (r.length < 3 || area(r) < 0.003) continue; // 豆粒のような小島は1°格子では意味がないので落とす
-    rings.push(r.flatMap(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]));
+    if (r.length < 3 || area(r) < MIN_AREA) continue;
+    const q = TOL < 0.01 ? 1000 : 100; // 細かく間引いたときは座標も1桁多く残す
+    rings.push(r.flatMap(p => [Math.round(p[0] * q) / q, Math.round(p[1] * q) / q]));
   }
 }
 process.stdout.write(JSON.stringify(rings));
