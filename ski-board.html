@@ -84,6 +84,8 @@ details{margin-top:28px}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。モデルは自動選択（best_match）で、日本付近では気象庁モデルが優先される。</li>
+  <li>GitHub Actions が3時間ごとに取ってこのサイトに置いたものを読む。それが無いか7時間より古いときだけ、この端末から直接取りに行く。</li>
+  <li>毎朝、9か所の予報の要約を data/history/ に月ごとのCSVで貯めている（昨日〜9日先。Excelでそのまま開ける）。</li>
   <li>座標と標高はゲレンデ中腹付近の概略値。スクリプト冒頭の SPOTS を書き換えれば地点を足したり外したりできる。</li>
   <li>格子の幅は数km〜十数kmあるため、山の降雪は実際より少なく出やすい。絶対量より「どの日に寄るか」を見る用途向け。</li>
   <li>過去7日・直近30日合計はモデルの再計算値で、積雪深の実測ではない。</li>
@@ -132,13 +134,22 @@ async function load(){
   $('err').textContent='';$('stamp').textContent='取得中…';
   setNow();
   try{
-    const res=await fetch(url());
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    let j=await res.json();
+    // まず GitHub Actions が3時間ごとに置くファイルを読む。地点が違うもの・7時間より古いものは使わず、直接取りに行く
+    let j=null,at=null;
+    try{
+      const r=await fetch('data/ski.json',{cache:'no-cache'});
+      if(r.ok){const s=await r.json();
+        if(s&&Date.now()-s.at<7*3600e3&&JSON.stringify(s.spots)===JSON.stringify(SPOTS.map(x=>[x.lat,x.lon,x.el]))){j=s.raw;at=s.at}}
+    }catch(e){} // file:// で開いたときなど
+    if(!j){
+      const res=await fetch(url());
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      j=await res.json();
+    }
     if(!Array.isArray(j))j=[j];
     data=j.map((d,i)=>prep(d,SPOTS[i]));
-    const t=new Date();
-    $('stamp').textContent=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得 ・ 過去7日＋今後10日`;
+    const t=new Date(at||Date.now());
+    $('stamp').textContent=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${at?'（自動・3時間ごと）':'（この端末から）'} ・ 過去7日＋今後10日`;
     render();
   }catch(e){
     $('stamp').textContent='取得失敗';

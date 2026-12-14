@@ -1,0 +1,72 @@
+# 3時間ごとに Open-Meteo から予報を取り、ページと一緒に GitHub Pages へ配る。
+# ページを開いた端末が毎回 Open-Meteo に問い合わせるのをやめ、回数制限を気にしなくて済むようにする。
+# 取ったデータはリポジトリにコミットしない（毎回数百KBあり、履歴が膨らむため）。
+# コミットするのは data/history/ の要約CSVだけ（1日1回、数KB）。
+#
+# 前提：Settings → Pages → Build and deployment の Source を「GitHub Actions」にしておくこと
+name: 予報データの更新と公開
+
+on:
+  schedule:
+    # UTC。日本時間では 0:17, 3:17, 6:17 …（毎時0分は混むので外す）
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # 履歴CSVのコミットでまた走ると、取得が二重になるので外す
+    paths-ignore: ['data/history/**']
+
+permissions:
+  contents: write   # 履歴CSVのコミット
+  pages: write
+  id-token: write
+
+# 公開が重ならないように。走っているものは止めずに待たせる
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 予報を取得
+        run: node tools/fetch-data.js _site/data data/history
+
+      - name: 履歴CSVをコミット
+        run: |
+          if [ -n "$(git status --porcelain data/history)" ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add data/history
+            git commit -m "予報の記録 $(TZ=Asia/Tokyo date +%F)"
+            # 手元からの push と行き違ったときのために、取り込んでから上げる
+            git pull --rebase origin main
+            git push origin HEAD:main
+          else
+            echo '記録なし'
+          fi
+
+      - name: 公開するファイルを集める
+        run: |
+          cp *.html _site/
+          mkdir -p _site/data/history
+          cp -r data/history/. _site/data/history/ 2>/dev/null || true
+          ls -la _site _site/data
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

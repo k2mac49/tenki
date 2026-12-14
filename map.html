@@ -106,7 +106,8 @@ details{margin-top:28px}
 <details>
 <summary>データと注意点</summary>
 <ul class="sub">
-  <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。3時間ごとに描いている。
+  <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が3時間ごとに取ってこのサイトに置いたものを読む。
+    それが無いか7時間より古いときだけ、この端末から直接取りに行く。図は3時間ごと。
     日本付近＝1°間隔（東経129〜147°、北緯31〜46°の304点）、東北＝0.4°間隔（東経137〜143.4°、北緯37〜41.8°の221点）。</li>
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
   <li>1回の取得で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
@@ -218,12 +219,19 @@ async function fetchAll(my){
     P:idx.map(i=>locs.map(l=>r1(l.hourly.pressure_msl[i]))),
     T:idx.map(i=>locs.map(l=>r1(l.hourly.temperature_850hPa[i])))};
 }
+// Actions が3時間ごとに置くファイル。格子の定義（key）が違うもの・古すぎるものは使わない
+const STALE=7*3600e3;
+async function fromSite(){
+  try{const r=await fetch(`data/map-${RK}.json`,{cache:'no-cache'});if(!r.ok)return null;
+    const d=await r.json();return d&&d.key===gkey()&&Date.now()-d.at<STALE?d:null}catch(e){return null} // file:// で開いたときもここで外れる
+}
 // keep＝取り直した後も同じ時刻を見続けるための時刻文字列
 async function load(force,keep){
   $('err').textContent='';$('stamp').textContent='取得中…';stop();
   const my=++seq,rk=RK; // 取得中に地域を切り替えられたら、古い結果は捨てる
-  let d=null,cached=false;
-  if(!force){try{const c=JSON.parse(localStorage.getItem(CACHE+rk)||'null');if(c&&c.key===gkey()&&Date.now()-c.at<MAXAGE){d=c;cached=true}}catch(e){}}
+  let d=await fromSite(),cached=false,site=!!d;
+  if(my!==seq)return;
+  if(!d&&!force){try{const c=JSON.parse(localStorage.getItem(CACHE+rk)||'null');if(c&&c.key===gkey()&&Date.now()-c.at<MAXAGE){d=c;cached=true}}catch(e){}}
   try{
     if(!d){d=await fetchAll(my);if(my!==seq||!d)return;try{localStorage.setItem(CACHE+rk,JSON.stringify(d))}catch(e){}}
   }catch(e){
@@ -234,7 +242,7 @@ async function load(force,keep){
   }
   D=d;memo=new Map();
   const t=new Date(d.at);
-  $('stamp').textContent=`${G.name} ・ ${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${cached?'（保存分）':''} ・ 今後10日・3時間ごと`;
+  $('stamp').textContent=`${G.name} ・ ${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${site?'（自動・3時間ごと）':cached?'（保存分）':'（この端末から）'} ・ 今後10日・3時間ごと`;
   const nk=nowKey();cur=0;D.times.forEach((x,i)=>{if(x<=nk)cur=i});
   if(keep&&D.times.includes(keep))cur=D.times.indexOf(keep);
   $('slider').max=D.times.length-1;
