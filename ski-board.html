@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>スキー降雪・寒気ボード</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#5b6876,#93a1b0);--line:light-dark(#dde3ea,#2a3542);--snow:30 105 225;--acc:#e8251a;--rain:#c27a00}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.1;margin:8px 0 4px}
+h2{font-size:18px;margin:28px 0 8px}
+.sub{color:var(--sub);font-size:13px}
+button{font:inherit;padding:8px 16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.scroll{overflow-x:auto}
+#head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+#find{font-size:clamp(16px,2.4vw,20px);font-weight:600;margin:12px 0}
+#find b{color:rgb(var(--snow))}
+table{border-collapse:collapse;font-size:13px}
+#grid th,#grid td{border:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap}
+#grid th:first-child,#grid td:first-child{position:sticky;left:0;background:var(--card);text-align:left;z-index:1}
+#grid tbody tr{cursor:pointer}
+#grid tbody tr.sel td:first-child{color:rgb(var(--snow));font-weight:700}
+#grid .past{opacity:.55}
+#grid .today{outline:2px solid var(--ink);outline-offset:-2px}
+.s{font-size:15px;font-weight:700;display:block}
+.t{font-size:11px;display:block;opacity:.85}
+.star{color:var(--acc)}
+.rain{color:var(--rain);font-weight:700}
+.dow0{color:var(--acc)}.dow6{color:rgb(var(--snow))}
+#chart{width:100%;height:260px;display:block}
+#detail table{width:100%}
+#detail th,#detail td{border-bottom:1px solid var(--line);padding:6px;text-align:right}
+#detail th:first-child,#detail td:first-child{text-align:left}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin-top:8px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+#err{color:var(--acc);font-weight:600}
+details{margin-top:28px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="head">
+  <div>
+    <h1>スキー降雪・寒気ボード</h1>
+    <div class="sub" id="stamp">取得中…</div>
+  </div>
+  <button id="reload">再取得</button>
+</div>
+<div id="find"></div>
+<div id="err"></div>
+
+<h2>日別の降雪量（cm）と最高／最低気温</h2>
+<div class="card scroll"><table id="grid"></table></div>
+<div class="legend">
+  <span><span class="sw" style="background:rgb(30 105 225/.15)"></span>少し</span>
+  <span><span class="sw" style="background:rgb(30 105 225/.5)"></span>10cm台</span>
+  <span><span class="sw" style="background:rgb(30 105 225/1)"></span>30cm以上</span>
+  <span><span class="star">★</span> 当たり日候補（15cm以上＋最高気温0℃以下）</span>
+  <span><span class="rain">雨</span> 雨混じり（雨換算3mm以上・最高1℃超）</span>
+  <span>薄い列＝過去7日（実況ではなくモデル値）／枠＝今日</span>
+  <span>直近30日合計＝昨日までの30日間のモデル降雪量の和（積雪深ではない）</span>
+  <span>行をタップすると下に詳細</span>
+</div>
+
+<h2>上空1500m付近の寒気（850hPa気温・岩手5か所平均）</h2>
+<div class="card"><svg id="chart"></svg></div>
+<div class="legend">
+  <span>−6℃以下：山で雪になる目安</span>
+  <span>−12℃以下：大雪になりやすい目安</span>
+  <span>（どちらも冬型の経験則。風向きや湿り気で外れることもある）</span>
+</div>
+
+<h2 id="dtitle">詳細</h2>
+<div class="card scroll" id="detail"></div>
+
+<details>
+<summary>データと注意点</summary>
+<ul class="sub">
+  <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。モデルは自動選択（best_match）で、日本付近では気象庁モデルが優先される。</li>
+  <li>座標と標高はゲレンデ中腹付近の概略値。スクリプト冒頭の SPOTS を書き換えれば地点を足したり外したりできる。</li>
+  <li>格子の幅は数km〜十数kmあるため、山の降雪は実際より少なく出やすい。絶対量より「どの日に寄るか」を見る用途向け。</li>
+  <li>過去7日・直近30日合計はモデルの再計算値で、積雪深の実測ではない。</li>
+  <li>鳥海山・月山は斜面中腹（標高1400m想定）の概略点。月山スキー場は冬季閉鎖で春〜夏営業のため、雪の「貯金」を見る用途。</li>
+</ul>
+</details>
+</main>
+
+<script>
+{
+const SPOTS=[
+  {n:'夏油高原',lat:39.218,lon:140.865,el:900,iw:1},
+  {n:'雫石',lat:39.699,lon:140.935,el:800,iw:1},
+  {n:'網張温泉',lat:39.797,lon:140.948,el:1000,iw:1},
+  {n:'八幡平',lat:39.930,lon:140.900,el:800,iw:1},
+  {n:'安比高原',lat:39.990,lon:140.970,el:900,iw:1},
+  {n:'蔵王温泉',lat:38.168,lon:140.410,el:1100,iw:0,tag:'遠征'},
+  {n:'八甲田',lat:40.660,lon:140.850,el:1000,iw:0,tag:'遠征'},
+  {n:'鳥海山',lat:39.085,lon:140.080,el:1400,iw:0,tag:'山'},
+  {n:'月山',lat:38.540,lon:140.010,el:1400,iw:0,tag:'山'}
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const now=new Date();
+const today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+const DOW='日月火水木金土';
+const r1=v=>v==null?'–':(Math.round(v*10)/10);
+const r0=v=>v==null?'–':Math.round(v);
+let data=null,sel=0;
+
+function url(){
+  const p=new URLSearchParams({
+    latitude:SPOTS.map(s=>s.lat).join(','),
+    longitude:SPOTS.map(s=>s.lon).join(','),
+    elevation:SPOTS.map(s=>s.el).join(','),
+    daily:'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max',
+    hourly:'temperature_850hPa',
+    timezone:'Asia/Tokyo',past_days:'30',forecast_days:'10',wind_speed_unit:'ms'
+  });
+  return 'https://api.open-meteo.com/v1/forecast?'+p;
+}
+
+async function load(){
+  $('err').textContent='';$('stamp').textContent='取得中…';
+  try{
+    const res=await fetch(url());
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    let j=await res.json();
+    if(!Array.isArray(j))j=[j];
+    data=j.map((d,i)=>prep(d,SPOTS[i]));
+    const t=new Date();
+    $('stamp').textContent=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得 ・ 過去7日＋今後10日`;
+    render();
+  }catch(e){
+    $('stamp').textContent='取得失敗';
+    $('err').textContent='予報を取得できなかった（'+e.message+'）。ネット接続か、ブラウザが外部通信を止めていないかを確認。';
+  }
+}
+
+function prep(d,s){
+  const D=d.daily,H=d.hourly;
+  const t850={};
+  H.time.forEach((t,i)=>{const k=t.slice(0,10),v=H.temperature_850hPa[i];if(v==null)return;if(t850[k]==null||v<t850[k])t850[k]=v});
+  const all=D.time.map((t,i)=>{
+    const snow=D.snowfall_sum[i]??0,pr=D.precipitation_sum[i]??0,tx=D.temperature_2m_max[i],tn=D.temperature_2m_min[i];
+    const rain=Math.max(0,pr-snow/0.7);
+    return {t,snow,pr,tx,tn,gust:D.wind_gusts_10m_max[i],t850:t850[t],rain,
+      star:snow>=15&&tx!=null&&tx<=0,
+      wet:rain>=3&&tx!=null&&tx>1};
+  });
+  const d7=new Date(today+'T00:00:00');d7.setDate(d7.getDate()-7);
+  const from=`${d7.getFullYear()}-${pad(d7.getMonth()+1)}-${pad(d7.getDate())}`;
+  const days=all.filter(x=>x.t>=from);
+  const sum30=all.filter(x=>x.t<today).reduce((a,x)=>a+x.snow,0);
+  return {s,days,sum30,hours:H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]}))};
+}
+
+function head(t){
+  const d=new Date(t+'T00:00:00'),w=d.getDay();
+  return `<span class="dow${w}">${d.getMonth()+1}/${d.getDate()}<br>${DOW[w]}</span>`;
+}
+function cls(t){return t<today?'past':t===today?'today':''}
+
+function render(){
+  const dates=data[0].days.map(x=>x.t);
+  const iw=data.filter(x=>x.s.iw);
+  // 寒気行（岩手平均の日最低850hPa）
+  const cold=dates.map((t,i)=>{const v=iw.map(x=>x.days[i].t850).filter(v=>v!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null});
+  const coldCell=(v,t)=>{
+    const a=v==null?0:v<=-12?.9:v<=-6?.45:0;
+    const fg=a>.5?'#fff':'inherit';
+    return `<td class="${cls(t)}" style="background:rgb(var(--snow)/${a});color:${fg}"><span class="s">${r0(v)}</span><span class="t">℃</span></td>`;
+  };
+  let h=`<thead><tr><th>地点</th><th>直近30日<br>合計</th>${dates.map(t=>`<th class="${cls(t)}">${head(t)}</th>`).join('')}</tr></thead><tbody>`;
+  h+=`<tr data-i="-1"><td>上空の寒気<br><span class="sub">850hPa最低</span></td><td></td>${cold.map((v,i)=>coldCell(v,dates[i])).join('')}</tr>`;
+  h+=data.map((x,i)=>`<tr data-i="${i}" class="${i===sel?'sel':''}"><td>${esc(x.s.n)}${x.s.tag?'<br><span class="sub">'+esc(x.s.tag)+'</span>':''}</td><td><span class="s">${r0(x.sum30)}</span><span class="t">cm</span></td>${x.days.map(d=>{
+    const a=Math.min(1,d.snow/30),fg=a>.5?'#fff':'inherit';
+    const mark=d.star?'<span class="star">★</span>':d.wet?'<span class="rain">雨</span>':'';
+    return `<td class="${cls(d.t)}" style="background:rgb(var(--snow)/${a.toFixed(2)});color:${fg}" title="降水${r1(d.pr)}mm 突風${r1(d.gust)}m/s"><span class="s">${d.snow<0.5?'·':r0(d.snow)}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
+  }).join('')}</tr>`).join('');
+  $('grid').innerHTML=h+'</tbody>';
+
+  // 見出し
+  const fut=data.map(x=>({n:x.s.n,days:x.days.filter(d=>d.t>=today)}));
+  const tot=fut.map(x=>({n:x.n,sum:x.days.reduce((a,d)=>a+d.snow,0)})).sort((a,b)=>b.sum-a.sum);
+  let best={snow:0};
+  fut.forEach(x=>x.days.forEach(d=>{if(d.snow>best.snow)best={...d,n:x.n}}));
+  const stars=fut.flatMap(x=>x.days.filter(d=>d.star).map(d=>`${md(d.t)} ${x.n}`));
+  let f;
+  if(best.snow<3)f='今後10日、どこもまとまった雪の予報なし。寒気の列が −6℃ を割る日を待つ展開。';
+  else f=`今後10日の合計が最も多いのは <b>${esc(tot[0].n)}（${r0(tot[0].sum)}cm）</b>。1日で最も降るのは <b>${md(best.t)} ${esc(best.n)}（${r0(best.snow)}cm）</b>。`+(stars.length?` ★候補：${esc(stars.slice(0,4).join('、'))}${stars.length>4?' ほか':''}`:'');
+  $('find').innerHTML=f;
+
+  drawChart();detail();
+}
+function md(t){const d=new Date(t+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`}
+
+function detail(){
+  const x=data[sel];
+  $('dtitle').textContent=`詳細：${x.s.n}（標高${x.s.el}m想定）`;
+  $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th></tr></thead><tbody>${
+    x.days.map(d=>`<tr class="${d.t<today?'past':''}" style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+const svg=$('chart');
+function drawChart(){
+  if(!data)return;
+  const W=svg.clientWidth,H=260,L=36,R=8,T=10,B=28;
+  const iw=data.filter(x=>x.s.iw),n=iw[0].hours.length;
+  const pts=[];
+  for(let i=0;i<n;i++){const v=iw.map(x=>x.hours[i].v).filter(v=>v!=null);if(v.length)pts.push({i,t:iw[0].hours[i].t,v:v.reduce((a,b)=>a+b,0)/v.length})}
+  if(!pts.length){svg.innerHTML='';return}
+  const lo=Math.min(-18,...pts.map(p=>p.v))-1,hi=Math.max(6,...pts.map(p=>p.v))+1;
+  const X=i=>L+(W-L-R)*i/(n-1),Y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  let s='';
+  // 帯
+  s+=`<rect x="${L}" y="${Y(-6)}" width="${W-L-R}" height="${Y(-12)-Y(-6)}" fill="rgb(30 105 225/.10)"/>`;
+  s+=`<rect x="${L}" y="${Y(-12)}" width="${W-L-R}" height="${Y(lo)-Y(-12)}" fill="rgb(30 105 225/.22)"/>`;
+  for(let v=Math.ceil(lo/6)*6;v<=hi;v+=6)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="var(--sub)">${v}</text>`;
+  // 日付
+  iw[0].hours.forEach((h,i)=>{if(h.t.endsWith('T00:00')){const d=new Date(h.t.slice(0,10)+'T00:00:00');s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/>`;if(W>500||d.getDate()%2===0)s+=`<text x="${X(i)+2}" y="${H-10}" font-size="11" fill="var(--sub)">${d.getMonth()+1}/${d.getDate()}</text>`}});
+  // 現在
+  const nowKey=`${today}T${pad(now.getHours())}:00`,ni=iw[0].hours.findIndex(h=>h.t===nowKey);
+  if(ni>=0)s+=`<line x1="${X(ni)}" x2="${X(ni)}" y1="${T}" y2="${H-B}" stroke="var(--acc)" stroke-width="2"/><text x="${X(ni)+4}" y="${T+12}" font-size="11" fill="var(--acc)">今</text>`;
+  s+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${pts.map(p=>X(p.i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}"/>`;
+  s+=`<text x="${W-R}" y="${Y(-6)-4}" font-size="11" text-anchor="end" fill="rgb(30 105 225)">−6℃</text><text x="${W-R}" y="${Y(-12)-4}" font-size="11" text-anchor="end" fill="rgb(30 105 225)">−12℃</text>`;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=s;
+}
+const ro=new ResizeObserver(drawChart);ro.observe(svg);
+
+$('grid').addEventListener('click',e=>{const tr=e.target.closest('tr[data-i]');if(!tr)return;const i=+tr.dataset.i;if(i<0)return;sel=i;render();$('dtitle').scrollIntoView({behavior:'smooth',block:'start'})});
+$('reload').addEventListener('click',load);
+load();
+}
+</script>
+</body>
+</html>
