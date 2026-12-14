@@ -12,7 +12,7 @@ main{max-width:1240px;margin:0 auto;padding:16px}
 h1{font-size:clamp(24px,4vw,36px);line-height:1.1;margin:8px 0 4px}
 h2{font-size:18px;margin:28px 0 8px}
 .sub{color:var(--sub);font-size:13px}
-button{font:inherit;padding:8px 16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button,a.btn{font:inherit;padding:8px 16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .scroll{overflow-x:auto}
 #head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
@@ -48,7 +48,10 @@ details{margin-top:28px}
     <h1>スキー降雪・寒気ボード</h1>
     <div class="sub" id="stamp">取得中…</div>
   </div>
-  <button id="reload">再取得</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="map.html">地図で見る</a>
+    <button id="reload">再取得</button>
+  </div>
 </div>
 <div id="find"></div>
 <div id="err"></div>

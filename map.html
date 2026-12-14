@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>上空の寒気と気圧配置</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#5b6876,#93a1b0);--line:light-dark(#dde3ea,#2a3542);--snow:30 105 225;--acc:#e8251a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:16px}
+h1{font-size:clamp(24px,4vw,36px);line-height:1.1;margin:8px 0 4px}
+h2{font-size:18px;margin:28px 0 8px}
+.sub{color:var(--sub);font-size:13px}
+a{color:rgb(var(--snow))}
+button,a.btn{font:inherit;padding:8px 16px;min-height:44px;min-width:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:focus-visible,a.btn:focus-visible,input:focus-visible{outline:2px solid rgb(var(--snow));outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+#head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+#head .bar{display:flex;gap:8px;flex-wrap:wrap}
+#find{font-size:clamp(16px,2.4vw,20px);font-weight:600;margin:12px 0}
+#find b{color:rgb(var(--snow))}
+#err{color:var(--acc);font-weight:600}
+#lay{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:1000px){#lay{grid-template-columns:minmax(0,760px) minmax(0,1fr);align-items:start}}
+#wrap{position:relative;padding:0;overflow:hidden}
+#map{display:block;width:100%;touch-action:manipulation}
+#now{font-size:clamp(18px,2.6vw,24px);font-weight:700;margin:0 0 4px}
+#now .v{color:rgb(var(--snow))}
+#ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
+#ctl input{flex:1;height:44px;accent-color:rgb(var(--snow))}
+#strip{display:flex;height:30px;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--line)}
+#strip i{flex:1;position:relative}
+#strip i.d{box-shadow:inset 1px 0 0 rgb(0 0 0/.35)}
+#strip i.sel{outline:3px solid var(--ink);outline-offset:-3px;z-index:1}
+#strip i.nw::after{content:"";position:absolute;inset:-2px auto -2px 50%;width:2px;background:var(--acc)}
+#days{position:relative;height:18px;font-size:11px;color:var(--sub)}
+#days span{position:absolute;white-space:nowrap}
+.chk{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px}
+.chk label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:rgb(var(--snow))}
+#cbar{height:14px;border-radius:4px;margin-top:6px}
+#cnum{position:relative;height:16px;font-size:11px;color:var(--sub)}
+#cnum span{position:absolute;transform:translateX(-50%)}
+.legend{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub);margin-top:12px}
+.ln{display:inline-block;width:28px;height:0;vertical-align:middle;margin-right:6px;border-top-style:solid}
+details{margin-top:28px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="head">
+  <div>
+    <h1>上空の寒気と気圧配置</h1>
+    <div class="sub" id="stamp">取得中…</div>
+  </div>
+  <div class="bar">
+    <a class="btn" href="ski-board.html">降雪ボードへ</a>
+    <button id="reload">再取得</button>
+  </div>
+</div>
+<div id="find"></div>
+<div id="err"></div>
+
+<div id="lay">
+  <div class="card" id="wrap"><canvas id="map" aria-label="日本付近の850hPa気温と等圧線の地図"></canvas></div>
+  <div>
+    <div id="now">–</div>
+    <div class="sub" id="nows"></div>
+    <div id="ctl">
+      <button id="prev" aria-label="3時間前">◀</button>
+      <button id="play" aria-label="再生">▶︎ 再生</button>
+      <button id="next" aria-label="3時間後">▶</button>
+    </div>
+    <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
+    <h2>岩手の上空（850hPa）の推移</h2>
+    <div id="strip" role="list"></div>
+    <div id="days"></div>
+    <div class="sub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今</div>
+
+    <div class="chk">
+      <label><input type="checkbox" id="L_fld" checked>寒気の色</label>
+      <label><input type="checkbox" id="L_cold" checked>−6℃／−12℃の線</label>
+      <label><input type="checkbox" id="L_isob" checked>等圧線</label>
+      <label><input type="checkbox" id="L_hl" checked>高・低</label>
+    </div>
+
+    <h2>目盛り（上空1500m付近の気温）</h2>
+    <div id="cbar"></div>
+    <div id="cnum"></div>
+    <div class="legend">
+      <span><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
+      <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
+      <span><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線 4hPaごと（20hPaごとに太線）</span>
+      <span>●＝スキー場（降雪ボードと同じ9か所）</span>
+    </div>
+  </div>
+</div>
+
+<details>
+<summary>データと注意点</summary>
+<ul class="sub">
+  <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。日本付近を1°間隔（東経128〜148°、北緯30〜46°の357点）で取り、3時間ごとに描いている。</li>
+  <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
+  <li>1回の取得で357地点ぶんの回数を使う（無料枠は1日1万回）。取得から60分以内は端末に保存した分を使う。</li>
+  <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
+  <li>地図：Natural Earth（パブリックドメイン）を簡略化して埋め込み。作り方は tools/make-coast.js。</li>
+</ul>
+</details>
+</main>
+
+<script>
+{
+// 海岸線（tools/make-coast.js の出力。[経度,緯度,経度,緯度,…] の輪の配列）
+const COAST=[[142.56,48,142.55,47.88,142.58,47.68,142.75,47.45,142.94,47.32,143.18,46.84,143.22,46.79,143.38,46.81,143.49,46.75,143.58,46.36,143.43,46.03,143.42,46.22,143.35,46.48,143.28,46.56,142.83,46.61,142.69,46.71,142.64,46.72,142.48,46.64,142.41,46.55,142.21,46.09,142.08,45.92,141.96,46.01,141.83,46.45,141.87,46.69,142.04,47.14,141.96,47.59,142.18,48],[143.82,44.12,144.1,44.1,144.48,43.95,144.72,43.93,144.87,43.98,145.34,44.33,145.37,44.33,145.35,44.23,145.13,43.87,145.1,43.76,145.14,43.66,145.21,43.58,145.34,43.3,145.49,43.28,145.67,43.39,145.83,43.39,145.62,43.29,145.51,43.17,145.35,43.18,144.92,43,144.63,42.95,144.2,42.97,143.97,42.88,143.58,42.6,143.43,42.42,143.33,42.22,143.31,42.08,143.24,42,143.11,42.02,142.51,42.26,141.85,42.58,141.41,42.55,140.99,42.34,140.71,42.56,140.48,42.56,140.35,42.44,140.33,42.29,140.53,42.13,140.73,42.12,141.15,41.81,141,41.74,140.66,41.82,140.49,41.67,140.38,41.52,140.27,41.46,140.15,41.42,140.04,41.47,140,41.58,140.11,41.91,140.06,42.07,139.9,42.19,139.84,42.28,139.82,42.39,139.86,42.58,139.89,42.65,140.11,42.73,140.43,42.95,140.49,43.05,140.4,43.17,140.39,43.3,140.49,43.34,140.82,43.21,141.14,43.18,141.3,43.2,141.37,43.28,141.41,43.38,141.4,43.64,141.64,44.02,141.66,44.26,141.76,44.48,141.78,44.72,141.72,44.94,141.58,45.16,141.59,45.26,141.67,45.4,141.83,45.44,141.94,45.51,142.42,45.13,142.88,44.67,143.29,44.4],[141.23,41.37,141.27,41.35,141.46,41.4,141.4,41.1,141.43,40.72,141.46,40.61,141.65,40.47,141.8,40.29,141.99,39.79,141.98,39.43,141.9,39.11,141.78,39.02,141.66,38.97,141.55,38.76,141.51,38.5,141.47,38.4,141.11,38.34,140.96,38.15,140.93,37.95,141.04,37.47,141,37.11,140.97,37,140.79,36.85,140.73,36.73,140.63,36.5,140.57,36.23,140.62,36.06,140.87,35.72,140.64,35.66,140.46,35.51,140.41,35.39,140.42,35.27,140.35,35.18,140.06,35.04,139.92,34.9,139.84,34.91,139.8,34.96,139.84,35.01,139.85,35.23,139.83,35.3,139.91,35.35,140.1,35.59,139.99,35.67,139.83,35.66,139.79,35.61,139.77,35.49,139.65,35.41,139.67,35.32,139.74,35.25,139.68,35.15,139.64,35.14,139.56,35.24,139.47,35.3,139.25,35.28,139.13,35.15,139.09,34.84,138.98,34.7,138.9,34.63,138.84,34.62,138.76,34.7,138.8,34.97,138.9,35.03,138.82,35.1,138.72,35.12,138.58,35.09,138.25,34.73,138.19,34.6,137.98,34.64,137.54,34.66,137.06,34.58,137.08,34.62,137.29,34.7,137.28,34.77,137.03,34.77,136.96,34.83,136.93,34.82,136.94,34.72,136.87,34.73,136.85,34.98,136.9,35.04,136.8,35.05,136.69,34.98,136.53,34.68,136.62,34.59,136.88,34.43,136.85,34.32,136.33,34.18,135.92,33.56,135.7,33.49,135.45,33.55,135.35,33.72,135.18,33.9,135.13,34.01,135.14,34.18,135.1,34.29,135.31,34.42,135.41,34.55,135.42,34.62,135.36,34.65,135.04,34.63,134.74,34.77,134.58,34.77,134.25,34.71,133.97,34.53,133.45,34.43,133.14,34.3,133.02,34.33,132.66,34.25,132.42,34.35,132.31,34.32,132.24,34.23,132.15,33.84,131.74,34.05,131.48,34.02,131.23,33.95,131.07,34.02,130.92,33.98,130.89,34.26,131,34.39,131.35,34.41,131.61,34.62,131.86,34.73,132.26,35.02,132.62,35.31,132.7,35.42,132.92,35.51,133.27,35.56,133.38,35.46,133.62,35.51,133.98,35.51,134.21,35.54,134.46,35.63,134.88,35.66,135.17,35.75,135.27,35.72,135.23,35.59,135.33,35.53,135.68,35.5,135.9,35.61,136.1,35.77,136.02,35.87,136.01,35.99,136.07,36.12,136.16,36.22,136.36,36.36,136.7,36.74,136.75,36.95,136.72,37.2,136.84,37.38,137.32,37.52,137.34,37.44,137.15,37.28,136.92,37.17,136.9,37.12,136.99,37.03,137.02,36.84,137.12,36.77,137.25,36.75,137.34,36.77,137.51,36.95,138.32,37.22,138.63,37.47,138.89,37.84,139.25,38.01,139.36,38.1,139.52,38.5,139.8,38.88,139.91,39.23,140.04,39.41,140.06,39.62,140.05,39.75,139.99,39.86,139.95,39.89,139.81,39.88,139.74,39.92,139.76,39.96,139.87,39.99,139.91,40.02,140.01,40.26,139.92,40.53,139.92,40.6,139.97,40.67,140.03,40.73,140.2,40.77,140.28,40.85,140.34,41.01,140.32,41.16,140.39,41.23,140.63,41.2,140.68,40.89,140.75,40.83,140.8,40.83,140.88,40.93,140.94,40.94,141.12,40.88,141.23,40.99,141.26,41.1,141.24,41.21,141.2,41.24,140.8,41.14,140.8,41.25,140.86,41.43,140.94,41.51,141.11,41.46],[134.36,34.26,134.5,34.21,134.64,34.23,134.64,34.04,134.7,33.93,134.67,33.85,134.74,33.82,134.38,33.61,134.24,33.44,134.18,33.25,133.96,33.45,133.85,33.49,133.63,33.51,133.29,33.36,133.15,33.08,133.02,32.98,132.98,32.84,132.87,32.75,132.8,32.75,132.64,32.76,132.71,32.9,132.5,32.92,132.49,33.01,132.43,33.06,132.48,33.13,132.51,33.29,132.41,33.33,132.41,33.43,132.03,33.34,132.64,33.69,132.78,33.99,132.94,34.1,132.99,34.09,133.13,33.93,133.19,33.93,133.35,33.98,133.47,33.97,133.58,34.02,133.64,34.13,133.6,34.24,133.71,34.24,133.95,34.35,134.08,34.36],[131.17,33.6,131.37,33.57,131.58,33.65,131.7,33.6,131.72,33.55,131.71,33.5,131.54,33.27,131.9,33.25,131.85,33.12,131.95,33.05,131.91,32.97,132.01,32.92,132,32.88,131.73,32.59,131.66,32.47,131.46,31.88,131.46,31.67,131.34,31.4,131.07,31.44,131.04,31.38,131.1,31.26,130.9,31.11,130.69,31.02,130.79,31.27,130.7,31.58,130.8,31.62,130.78,31.71,130.66,31.72,130.56,31.56,130.54,31.4,130.64,31.27,130.59,31.18,130.2,31.29,130.15,31.41,130.29,31.45,130.32,31.6,130.19,31.77,130.21,31.85,130.19,32.09,130.32,32.14,130.39,32.22,130.64,32.62,130.5,32.66,130.57,32.73,130.55,32.83,130.44,32.95,130.38,33.09,130.24,33.18,130.13,33.1,130.17,33.01,130.18,32.85,130.33,32.85,130.36,32.76,130.34,32.7,130.25,32.68,130.15,32.75,130.05,32.77,129.77,32.57,129.83,32.73,129.69,32.88,129.66,32.99,129.68,33.06,129.78,32.99,129.83,32.89,129.9,32.85,129.99,32.85,129.9,33.02,129.58,33.24,129.61,33.34,129.66,33.36,129.84,33.32,129.86,33.38,129.83,33.44,130.07,33.52,130.17,33.6,130.37,33.63,130.48,33.83,130.72,33.93,130.95,33.87,131.06,33.67],[126.75,34.34,126.77,34.3,126.69,34.31,126.65,34.35,126.65,34.39,126.7,34.4],[134.35,34.48,134.25,34.42,134.18,34.52,134.33,34.53,134.37,34.52],[149.69,45.64,149.54,45.59,149.45,45.59,149.67,45.84,149.8,45.88,150,46.04,150,45.83],[148.6,45.32,148.26,45.22,147.91,44.99,147.78,44.96,147.66,44.98,147.56,44.84,147.31,44.68,147.21,44.55,147.1,44.53,146.9,44.4,146.93,44.51,147.14,44.66,147.15,44.77,147.25,44.86,147.43,44.95,147.56,45.06,147.66,45.09,147.77,45.19,147.89,45.23,147.87,45.3,147.92,45.38,147.96,45.38,148.06,45.26,148.32,45.28,148.61,45.48,148.77,45.53,148.83,45.49,148.8,45.41,148.84,45.36,148.79,45.32],[146.71,43.74,146.68,43.72,146.61,43.74,146.62,43.81,146.82,43.86,146.9,43.8],[146.21,44.5,146.36,44.42,146.57,44.44,146.52,44.37,146.44,44.38,146.3,44.28,146.11,44.25,145.91,44.1,145.77,43.94,145.59,43.85,145.56,43.66,145.44,43.74,145.43,43.81,145.46,43.87,145.75,44.07,146.11,44.5],[129.45,28.21,129.37,28.13,129.16,28.25,129.25,28.28,129.32,28.36,129.51,28.4,129.69,28.52,129.71,28.43,129.46,28.27],[129.32,28.1,129.33,28.08,129.23,28.1,129.19,28.19,129.26,28.18],[130.62,30.26,130.51,30.24,130.45,30.26,130.39,30.39,130.5,30.47,130.64,30.39,130.67,30.37],[130.96,30.4,130.87,30.39,130.87,30.44,130.94,30.58,130.95,30.67,131.06,30.83,131.08,30.79,131.06,30.64],[128.67,32.78,128.7,32.76,128.84,32.76,128.89,32.65,128.79,32.64,128.75,32.59,128.69,32.6,128.65,32.66],[130.08,32.23,130,32.19,129.96,32.24,130.02,32.29,129.98,32.35,130.02,32.47,130.01,32.52,130.17,32.54,130.2,32.49,130.2,32.34],[130.38,32.42,130.29,32.42,130.24,32.46,130.37,32.53,130.46,32.52],[133.37,36.2,133.32,36.17,133.24,36.18,133.19,36.23,133.21,36.29,133.3,36.34,133.38,36.25],[138.34,37.82,138.23,37.83,138.28,37.85,138.32,37.97,138.32,37.99,138.25,37.99,138.25,38.08,138.31,38.16,138.5,38.32,138.45,38.08,138.58,38.07,138.5,37.9],[139.48,42.08,139.43,42.08,139.41,42.16,139.43,42.2,139.56,42.24,139.51,42.1],[141.07,45.33,141.03,45.27,140.98,45.36,140.97,45.47,141.06,45.45],[141.3,45.12,141.23,45.11,141.15,45.15,141.14,45.21,141.19,45.25,141.25,45.23,141.33,45.15],[139.84,33.06,139.78,33.08,139.78,33.13,139.87,33.09],[139.46,34.73,139.45,34.68,139.39,34.69,139.37,34.78,139.43,34.78],[134.93,34.29,134.82,34.2,134.73,34.21,134.67,34.29,134.83,34.47,135,34.54,134.91,34.4],[129.08,32.84,129.05,32.83,129,32.95,129.03,32.97,129.11,33.13,129.15,33,129.18,32.99,129.11,32.93],[129.49,33.22,129.37,33.18,129.46,33.33,129.57,33.36,129.51,33.28],[129.8,33.75,129.73,33.71,129.67,33.74,129.72,33.86,129.78,33.83],[129.28,34.12,129.21,34.08,129.19,34.15,129.21,34.32,129.34,34.28],[129.39,34.35,129.37,34.31,129.27,34.37,129.33,34.52,129.33,34.61,129.45,34.69,129.48,34.65,129.48,34.54,129.38,34.42],[132.58,34.12,132.55,34.08,132.46,34.09,132.54,34.17],[132.27,33.95,132.31,33.91,132.44,33.91,132.36,33.85,132.21,33.87,132.21,33.95],[128.74,34.8,128.65,34.74,128.49,34.87,128.67,35.01,128.72,35.01],[128.07,34.81,128.05,34.71,127.98,34.7,127.94,34.77,127.87,34.73,127.83,34.87,127.92,34.92,128.04,34.88],[127.8,34.62,127.79,34.58,127.74,34.63,127.79,34.68],[126.33,33.22,126.24,33.21,126.17,33.31,126.2,33.37,126.34,33.46,126.7,33.55,126.9,33.52,126.93,33.44,126.87,33.34,126.58,33.24],[126.23,34.37,126.17,34.36,126.11,34.4,126.12,34.44,126.25,34.56,126.34,34.54,126.38,34.5,126.34,34.43],[126.52,37.74,126.52,37.6,126.46,37.61,126.41,37.65,126.37,37.77,126.41,37.82],[129.72,31.66,129.69,31.64,129.71,31.72,129.79,31.79,129.79,31.74],[126.42,36.49,126.4,36.43,126.34,36.47,126.32,36.61,126.39,36.57],[126.17,34.73,126.12,34.71,126.01,34.87,126.08,34.91,126.17,34.83],[130.92,37.48,130.87,37.45,130.81,37.51,130.9,37.55,130.93,37.53],[126,48,139.55,48,139.37,47.89,139,47.38,138.59,47.06,138.39,46.75,138.34,46.54,138.21,46.46,138.11,46.25,137.69,45.82,137.43,45.64,137.15,45.39,136.8,45.17,136.46,44.82,136.25,44.67,136.14,44.49,135.87,44.37,135.53,43.97,135.48,43.84,135.26,43.68,135.13,43.53,134.01,42.95,133.71,42.83,133.59,42.83,133.16,42.7,133.06,42.72,133,42.81,132.86,42.79,132.71,42.88,132.58,42.87,132.48,42.91,132.3,42.88,132.33,43.24,132.31,43.31,132.03,43.12,131.95,43.1,131.87,43.1,131.9,43.17,132.01,43.28,131.94,43.3,131.79,43.26,131.52,43,131.39,42.82,131.29,42.77,131.16,42.63,130.76,42.67,130.71,42.66,130.83,42.52,130.73,42.33,130.64,42.27,130.46,42.3,130.24,42.18,130.18,42.1,130.01,41.99,129.88,41.81,129.76,41.71,129.69,41.59,129.68,41.49,129.76,41.39,129.77,41.3,129.71,41.12,129.74,40.93,129.71,40.86,129.34,40.73,129.25,40.66,129.11,40.49,128.7,40.32,128.61,40.2,128.51,40.13,128.3,40.04,128.11,40.03,127.97,40,127.87,39.9,127.57,39.78,127.53,39.7,127.55,39.46,127.52,39.38,127.46,39.4,127.42,39.37,127.38,39.3,127.39,39.21,127.79,39.08,127.97,38.9,128.33,38.68,128.62,38.18,129.05,37.68,129.34,37.27,129.42,37.06,129.47,36.74,129.43,36.64,129.45,36.47,129.39,36.32,129.4,36.05,129.46,36.01,129.57,36.05,129.56,35.95,129.42,35.5,129.21,35.18,128.98,35.1,128.51,35.1,128.42,35.02,128.44,34.87,128.09,34.93,128.04,35.02,127.87,34.97,127.71,34.95,127.64,34.89,127.74,34.78,127.72,34.72,127.63,34.69,127.52,34.84,127.4,34.82,127.39,34.74,127.48,34.63,127.32,34.46,127.17,34.55,127.26,34.66,127.25,34.76,127.03,34.61,126.9,34.44,126.83,34.45,126.75,34.51,126.61,34.4,126.58,34.32,126.53,34.31,126.48,34.49,126.33,34.59,126.26,34.67,126.3,34.72,126.52,34.7,126.47,34.76,126.59,34.82,126.42,34.82,126.29,35.15,126.36,35.22,126.49,35.5,126.61,35.57,126.49,35.61,126.49,35.65,126.72,35.77,126.75,35.87,126.65,35.92,126.69,36.01,126.54,36.17,126.55,36.48,126.49,36.69,126.39,36.65,126.18,36.69,126.16,36.77,126.22,36.87,126.49,37.01,126.58,37.02,126.69,36.96,126.78,36.95,126.87,36.82,126.88,36.86,126.98,36.94,126.87,36.98,126.75,37.19,126.79,37.29,126.65,37.45,126.66,37.55,126.56,37.72,126.63,37.78,126.37,37.88,126.2,37.83,126.12,37.74,126.05,37.87,126,37.87]];
+
+const SPOTS=[
+  {n:'夏油高原',lat:39.218,lon:140.865,iw:1},{n:'雫石',lat:39.699,lon:140.935,iw:1},
+  {n:'網張温泉',lat:39.797,lon:140.948,iw:1},{n:'八幡平',lat:39.930,lon:140.900,iw:1},
+  {n:'安比高原',lat:39.990,lon:140.970,iw:1},{n:'蔵王温泉',lat:38.168,lon:140.410},
+  {n:'八甲田',lat:40.660,lon:140.850},{n:'鳥海山',lat:39.085,lon:140.080},{n:'月山',lat:38.540,lon:140.010}
+];
+// 格子。1°なのは、Open-Meteo の1回の取得で使う回数（地点数）と細かさの折り合い
+const G={w:128,e:148,s:30,n:46,st:1};
+const NX=(G.e-G.w)/G.st+1,NY=(G.n-G.s)/G.st+1;
+const UP=4; // 描画前に格子を4倍に補間して、等圧線を角ばらせない
+const CACHE='tenki_map_v1',LAYK='tenki_map_layers',MAXAGE=60*60*1000;
+
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const DOW='日月火水木金土';
+const fmt=v=>v==null?'–':(v<0?'−':'')+Math.abs(Math.round(v));
+function lab(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) ${+t.slice(11,13)}時`}
+function nowKey(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}T${pad(n.getHours())}:00`}
+
+// 850hPa気温の色。寒いほど青→紫、暖かいほど黄→赤
+const STOPS=[[-30,[74,20,134]],[-18,[59,79,216]],[-12,[79,143,230]],[-6,[143,211,232]],[0,[233,245,240]],[6,[247,228,99]],[12,[244,163,64]],[18,[232,69,44]]];
+function col(v){
+  if(v<=STOPS[0][0])return STOPS[0][1];
+  for(let k=1;k<STOPS.length;k++)if(v<=STOPS[k][0]){const [a,ca]=STOPS[k-1],[b,cb]=STOPS[k],t=(v-a)/(b-a);return ca.map((c,i)=>Math.round(c+(cb[i]-c)*t))}
+  return STOPS[STOPS.length-1][1];
+}
+const css=c=>`rgb(${c.join(' ')})`;
+
+let D=null,cur=0,timer=null,memo=new Map();
+let lay={fld:1,cold:1,isob:1,hl:1};
+try{Object.assign(lay,JSON.parse(localStorage.getItem(LAYK)||'{}'))}catch(e){}
+for(const k in lay)$('L_'+k).checked=!!lay[k];
+
+// ---------- 取得 ----------
+const PTS=[];for(let j=0;j<NY;j++)for(let i=0;i<NX;i++)PTS.push([G.s+j*G.st,G.w+i*G.st]);
+const GKEY=`${G.w},${G.e},${G.s},${G.n},${G.st}`;
+
+async function getChunk(pts,res3){
+  const p=new URLSearchParams({latitude:pts.map(x=>x[0]).join(','),longitude:pts.map(x=>x[1]).join(','),
+    hourly:'pressure_msl,temperature_850hPa',timezone:'Asia/Tokyo',forecast_days:'10',cell_selection:'nearest'});
+  if(res3)p.set('temporal_resolution','hourly_3');
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?'+p);
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error(j&&j.reason?j.reason:'HTTP '+r.status);e.status=r.status;throw e}
+  return Array.isArray(j)?j:[j];
+}
+async function fetchAll(){
+  // URLが長くなりすぎないよう90地点ずつに分ける
+  const chunks=[];for(let k=0;k<PTS.length;k+=90)chunks.push(PTS.slice(k,k+90));
+  let res3=true,out;
+  try{out=await Promise.all(chunks.map(c=>getChunk(c,res3)))}
+  catch(e){
+    // 3時間ごとの指定が通らない場合に備え、1時間ごとで取り直して手元で間引く
+    if(e.status!==400)throw e;
+    res3=false;out=await Promise.all(chunks.map(c=>getChunk(c,false)));
+  }
+  const locs=out.flat();
+  const time=locs[0].hourly.time,idx=[];
+  time.forEach((t,i)=>{if(+t.slice(11,13)%3===0)idx.push(i)});
+  const r1=v=>v==null?null:Math.round(v*10)/10;
+  return {at:Date.now(),key:GKEY,times:idx.map(i=>time[i]),
+    P:idx.map(i=>locs.map(l=>r1(l.hourly.pressure_msl[i]))),
+    T:idx.map(i=>locs.map(l=>r1(l.hourly.temperature_850hPa[i])))};
+}
+async function load(force){
+  $('err').textContent='';$('stamp').textContent='取得中…';stop();
+  let d=null,cached=false;
+  if(!force){try{const c=JSON.parse(localStorage.getItem(CACHE)||'null');if(c&&c.key===GKEY&&Date.now()-c.at<MAXAGE){d=c;cached=true}}catch(e){}}
+  try{
+    if(!d){d=await fetchAll();try{localStorage.setItem(CACHE,JSON.stringify(d))}catch(e){}}
+  }catch(e){
+    $('stamp').textContent='取得失敗';
+    $('err').textContent=(e.status===429?'Open-Meteo の回数制限にかかった。しばらく待ってから再取得。':'予報を取得できなかった（'+e.message+'）。ネット接続を確認。');
+    return;
+  }
+  D=d;memo=new Map();
+  const t=new Date(d.at);
+  $('stamp').textContent=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${cached?'（保存分）':''} ・ 今後10日・3時間ごと`;
+  const nk=nowKey();cur=0;D.times.forEach((x,i)=>{if(x<=nk)cur=i});
+  $('slider').max=D.times.length-1;
+  prepIw();buildStrip();summary();draw();
+}
+
+// ---------- 格子の処理 ----------
+// 欠けた値は周りの平均で埋める（補間と等値線が穴で途切れないように）
+function fill(a,nx,ny){
+  if(a.every(v=>v==null))return null;
+  a=a.slice();
+  for(let pass=0;pass<50&&a.some(v=>v==null);pass++){
+    const b=a.slice();
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;if(a[k]!=null)continue;let s=0,n=0;
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const v=a[jj*nx+ii];if(v!=null){s+=v;n++}}
+      if(n)b[k]=s/n}
+    a=b;
+  }
+  return a;
+}
+// Catmull-Rom で縦横それぞれ補間して細かくする
+function cub(p0,p1,p2,p3,t){return p1+0.5*t*(p2-p0+t*(2*p0-5*p1+4*p2-p3+t*(3*(p1-p2)+p3-p0)))}
+function upsample(a,nx,ny,f){
+  const mx=(nx-1)*f+1,my=(ny-1)*f+1,tmp=new Float32Array(mx*ny),out=new Float32Array(mx*my);
+  const g=(i,j)=>a[Math.max(0,Math.min(ny-1,j))*nx+Math.max(0,Math.min(nx-1,i))];
+  for(let j=0;j<ny;j++)for(let x=0;x<mx;x++){const i=Math.floor(x/f),t=x/f-i;tmp[j*mx+x]=t?cub(g(i-1,j),g(i,j),g(i+1,j),g(i+2,j),t):g(i,j)}
+  const h=(x,j)=>tmp[Math.max(0,Math.min(ny-1,j))*mx+x];
+  for(let y=0;y<my;y++)for(let x=0;x<mx;x++){const j=Math.floor(y/f),t=y/f-j;out[y*mx+x]=t?cub(h(x,j-1),h(x,j),h(x,j+1),h(x,j+2),t):h(x,j)}
+  return {a:out,nx:mx,ny:my};
+}
+// マーチングスクエアで等値線を引き、線分をつないで折れ線にする
+// 辺の番号：横の辺(i,j)-(i+1,j)は 2k、縦の辺(i,j)-(i,j+1)は 2k+1（k=j*nx+i）
+const SEG={1:[[3,0]],2:[[0,1]],3:[[3,1]],4:[[1,2]],6:[[0,2]],7:[[3,2]],8:[[2,3]],9:[[0,2]],11:[[1,2]],12:[[1,3]],13:[[0,1]],14:[[3,0]]};
+function contour(g,L){
+  const {a,nx,ny}=g,adj=new Map();
+  const add=(p,q)=>{(adj.get(p)||adj.set(p,[]).get(p)).push(q);(adj.get(q)||adj.set(q,[]).get(q)).push(p)};
+  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+    const va=a[j*nx+i],vb=a[j*nx+i+1],vc=a[(j+1)*nx+i+1],vd=a[(j+1)*nx+i];
+    const c=(va>=L)|(vb>=L)<<1|(vc>=L)<<2|(vd>=L)<<3;
+    if(c===0||c===15)continue;
+    const E=[2*(j*nx+i),2*(j*nx+i+1)+1,2*((j+1)*nx+i),2*(j*nx+i)+1]; // 下・右・上・左
+    let segs=SEG[c];
+    if(c===5||c===10){const hi=(va+vb+vc+vd)/4>=L;segs=(c===5)===hi?[[0,1],[2,3]]:[[3,0],[1,2]]}
+    for(const [p,q] of segs)add(E[p],E[q]);
+  }
+  const pt=e=>{const k=e>>1,i=k%nx,j=(k-i)/nx;
+    if(e&1){const v0=a[k],v1=a[k+nx];return [i,j+(L-v0)/(v1-v0)]}
+    const v0=a[k],v1=a[k+1];return [i+(L-v0)/(v1-v0),j]};
+  const seen=new Set(),lines=[];
+  const walk=s=>{const ln=[s];seen.add(s);let c=s;
+    for(;;){const nb=adj.get(c).find(e=>!seen.has(e));if(nb==null){if(ln.length>2&&adj.get(c).includes(s))ln.push(s);break}seen.add(nb);ln.push(nb);c=nb}
+    lines.push(ln.map(pt))};
+  for(const [e,n] of adj)if(n.length===1&&!seen.has(e))walk(e); // 端が地図の縁で切れている線を先に
+  for(const e of adj.keys())if(!seen.has(e))walk(e);          // 残りは閉じた輪
+  return lines;
+}
+// 5×5の範囲で最大・最小の点を高気圧・低気圧の中心とみなす
+function extrema(p){
+  const out=[];
+  for(let j=2;j<NY-2;j++)for(let i=2;i<NX-2;i++){
+    const v=p[j*NX+i];let mx=true,mn=true,s=0,n=0;
+    for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){if(!di&&!dj)continue;const w=p[(j+dj)*NX+i+di];if(w>=v)mx=false;if(w<=v)mn=false;s+=w;n++}
+    if(mx&&v-s/n>1)out.push({h:1,i,j,v});
+    if(mn&&s/n-v>1)out.push({h:0,i,j,v});
+  }
+  return out;
+}
+function frame(k){
+  if(memo.has(k))return memo.get(k);
+  const P=fill(D.P[k],NX,NY),T=fill(D.T[k],NX,NY),f={P,T};
+  if(P){f.Pu=upsample(P,NX,NY,UP);let lo=Infinity,hi=-Infinity;for(const v of P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+    f.isob=[];for(let L=Math.ceil(lo/4)*4;L<=hi;L+=4)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(P)}
+  if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=[-6,-12].map(L=>({L,lines:contour(f.Tu,L)}))}
+  memo.set(k,f);return f;
+}
+// 格子の値を任意の点で読む（双線形）
+function at(a,lat,lon){
+  if(!a)return null;
+  const x=(lon-G.w)/G.st,y=(lat-G.s)/G.st,i=Math.min(NX-2,Math.floor(x)),j=Math.min(NY-2,Math.floor(y)),u=x-i,v=y-j;
+  const g=(ii,jj)=>a[jj*NX+ii];
+  return g(i,j)*(1-u)*(1-v)+g(i+1,j)*u*(1-v)+g(i,j+1)*(1-u)*v+g(i+1,j+1)*u*v;
+}
+
+// ---------- 岩手の推移と要約 ----------
+const IW=SPOTS.filter(s=>s.iw),IWLAT=IW.reduce((a,s)=>a+s.lat,0)/IW.length,IWLON=IW.reduce((a,s)=>a+s.lon,0)/IW.length;
+let iwT=[];
+function prepIw(){iwT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),IWLAT,IWLON))}
+function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-6?'山で雪の目安':'雪の目安（−6℃）に届かない'}
+function summary(){
+  const nk=nowKey();let mi=-1;
+  iwT.forEach((v,k)=>{if(v!=null&&D.times[k]>=nk.slice(0,11)+'00:00'&&(mi<0||v<iwT[mi]))mi=k});
+  if(mi<0){$('find').textContent='';return}
+  const f12=iwT.findIndex((v,k)=>v!=null&&v<=-12&&D.times[k]>=nk);
+  const f6=iwT.findIndex((v,k)=>v!=null&&v<=-6&&D.times[k]>=nk);
+  let s=`今後10日で岩手の上空が最も冷えるのは <b>${lab(D.times[mi])}ごろ（${fmt(iwT[mi])}℃）</b>。`;
+  if(f12>=0)s+=` −12℃ を割るのは ${lab(D.times[f12])}ごろから。`;
+  else if(f6>=0)s+=` −12℃ までは届かず、−6℃ を割るのは ${lab(D.times[f6])}ごろから。`;
+  else s+=' −6℃ を割る時間帯はない。';
+  $('find').innerHTML=s;
+}
+function buildStrip(){
+  const nk=nowKey(),n=D.times.length;let ni=-1;D.times.forEach((t,k)=>{if(t<=nk)ni=k});
+  $('strip').innerHTML=D.times.map((t,k)=>`<i role="listitem" data-k="${k}" class="${t.endsWith('T00:00')&&k?'d':''}${k===ni?' nw':''}" style="background:${iwT[k]==null?'transparent':css(col(iwT[k]))}" title="${lab(t)} ${fmt(iwT[k])}℃"></i>`).join('');
+  $('days').innerHTML=D.times.map((t,k)=>t.endsWith('T00:00')?`<span style="left:${k/n*100}%">${+t.slice(5,7)}/${+t.slice(8,10)}</span>`:'').join('');
+  // 狭い画面ではラベルが重なるので1日おきにする
+  const sp=[...$('days').children];if(sp.length>1&&$('days').clientWidth/sp.length<38)sp.forEach((e,i)=>{if(i%2)e.remove()});
+}
+
+// ---------- 描画 ----------
+const cv=$('map'),ctx=cv.getContext('2d');
+const COS=Math.cos(38*Math.PI/180);
+let W=0,H=0,K=0;
+const X=lon=>(lon-G.w)*COS*K,Y=lat=>(G.n-lat)*K;
+const off=document.createElement('canvas');
+
+function draw(){
+  W=cv.clientWidth;if(!W)return;K=W/((G.e-G.w)*COS);H=Math.round((G.n-G.s)*K);
+  const dpr=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px'}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#dfe9f3';ctx.fillRect(0,0,W,H);
+  if(!D){drawCoast(true);return}
+  const f=frame(cur);
+  $('slider').value=cur;
+  // 寒気の色：補間済みの格子を1マス1ピクセルの画像にし、拡大時のなめらかさに任せて塗る
+  if(lay.fld&&f.Tu){
+    const {a,nx,ny}=f.Tu;off.width=nx;off.height=ny;const oc=off.getContext('2d'),img=oc.createImageData(nx,ny);
+    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=col(a[y*nx+x]),o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255}
+    oc.putImageData(img,0,0);
+    const cw=W/(nx-1),ch=H/(ny-1);
+    ctx.imageSmoothingEnabled=true;ctx.drawImage(off,-cw/2,-ch/2,W+cw,H+ch);
+  }
+  drawCoast(!lay.fld);
+  const g2px=(u,p)=>[X(G.w+p[0]*G.st/u),Y(G.s+p[1]*G.st/u)];
+  const boxes=[];
+  const label=(txt,x,y,color,size)=>{
+    ctx.font=`700 ${size}px "Hiragino Sans","Noto Sans JP",sans-serif`;const w=ctx.measureText(txt).width+6,h=size+4;
+    const b=[x-w/2,y-h/2,x+w/2,y+h/2];
+    if(x<w/2||x>W-w/2||y<h/2||y>H-h/2)return false;
+    if(boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]))return false;
+    boxes.push(b);ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.lineWidth=3;ctx.strokeStyle='rgb(255 255 255/.85)';ctx.strokeText(txt,x,y);ctx.fillStyle=color;ctx.fillText(txt,x,y);return true;
+  };
+  const stroke=(lines,u,color,w,dash)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.lineJoin='round';
+    for(const ln of lines){ctx.beginPath();ln.forEach((p,i)=>{const [x,y]=g2px(u,p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+    ctx.setLineDash([]);
+  };
+  // 線の中ほどにラベルを置く（短すぎる線と、他のラベルと重なる場所は避ける）
+  const tag=(lines,u,txt,color,size)=>{
+    for(const ln of lines){
+      const px=ln.map(p=>g2px(u,p));let len=0;const acc=[0];for(let i=1;i<px.length;i++){len+=Math.hypot(px[i][0]-px[i-1][0],px[i][1]-px[i-1][1]);acc.push(len)}
+      if(len<70)continue;
+      for(const r of [.5,.3,.7]){const i=acc.findIndex(v=>v>=len*r);if(label(txt,px[i][0],px[i][1],color,size))break}
+    }
+  };
+  if(lay.isob&&f.isob){
+    for(const {L,lines} of f.isob)stroke(lines,UP,'rgb(30 30 30/.75)',L%20===0?2:1);
+  }
+  if(lay.cold&&f.cold){
+    stroke(f.cold[0].lines,UP,'#1238a8',3);
+    stroke(f.cold[1].lines,UP,'#7a1fa2',4);
+  }
+  // 高・低とスキー場はラベルより先に場所を取る
+  if(lay.hl&&f.hl)for(const e of f.hl){const x=X(G.w+e.i*G.st),y=Y(G.s+e.j*G.st);
+    if(label(e.h?'高':'低',x,y-8,e.h?'#1e4fd0':'#d42318',22))label(String(Math.round(e.v)),x,y+12,'#222',11)}
+  for(const s of SPOTS){const x=X(s.lon),y=Y(s.lat);ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#111';ctx.stroke();boxes.push([x-5,y-5,x+5,y+5])}
+  if(lay.cold&&f.cold){tag(f.cold[0].lines,UP,'−6℃','#1238a8',12);tag(f.cold[1].lines,UP,'−12℃','#7a1fa2',12)}
+  if(lay.isob&&f.isob)for(const {L,lines} of f.isob)if(L%8===0)tag(lines,UP,String(L),'#222',11);
+  // 読み出し
+  const v=iwT[cur],p=at(f.P,IWLAT,IWLON);
+  $('now').innerHTML=`${lab(D.times[cur])} <span class="v">岩手の上空 ${fmt(v)}℃</span>`;
+  $('nows').textContent=`${judge(v)}${p!=null?` ・ 岩手付近の気圧 ${Math.round(p)}hPa`:''}`;
+  [...$('strip').children].forEach((e,k)=>e.classList.toggle('sel',k===cur));
+}
+function drawCoast(fillLand){
+  ctx.beginPath();
+  for(const r of COAST){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}
+  // 寒気の色を塗っているときは陸を少し暗くするだけにして、色を読めるようにする
+  ctx.fillStyle=fillLand?'#f4f1ea':'rgb(0 0 0/.10)';ctx.fill();
+  ctx.lineWidth=1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke();
+}
+
+// ---------- 目盛り ----------
+{
+  const lo=-30,hi=18,stops=[];for(let v=lo;v<=hi;v+=2)stops.push(`${css(col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
+  $('cbar').style.background=`linear-gradient(90deg,${stops.join(',')})`;
+  $('cnum').innerHTML=[-30,-18,-12,-6,0,6,12,18].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('');
+}
+
+// ---------- 操作 ----------
+function go(k){if(!D)return;cur=Math.max(0,Math.min(D.times.length-1,k));draw()}
+function stop(){if(timer){clearInterval(timer);timer=null}$('play').textContent='▶︎ 再生'}
+$('prev').addEventListener('click',()=>{stop();go(cur-1)});
+$('next').addEventListener('click',()=>{stop();go(cur+1)});
+$('play').addEventListener('click',()=>{
+  if(timer){stop();return}if(!D)return;
+  if(cur>=D.times.length-1)cur=0;
+  $('play').textContent='⏸ 停止';
+  timer=setInterval(()=>{if(cur>=D.times.length-1){stop();return}go(cur+1)},500);
+});
+$('slider').addEventListener('input',e=>{stop();go(+e.target.value)});
+$('strip').addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(cur-1)}if(e.key==='ArrowRight'){stop();go(cur+1)}});
+for(const k in lay)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;try{localStorage.setItem(LAYK,JSON.stringify(lay))}catch(_){}draw()});
+$('reload').addEventListener('click',()=>load(true));
+const ro=new ResizeObserver(()=>{draw();if(D)buildStrip(),[...$('strip').children].forEach((e,k)=>e.classList.toggle('sel',k===cur))});ro.observe($('wrap'));
+draw();load(false);
+}
+</script>
+</body>
+</html>
