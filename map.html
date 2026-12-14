@@ -107,9 +107,10 @@ details{margin-top:28px}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。3時間ごとに描いている。
-    日本付近＝1°間隔（東経128〜148°、北緯30〜46°の357点）、東北＝0.25°間隔（東経137〜143.5°、北緯37〜41.75°の540点）。</li>
+    日本付近＝1°間隔（東経129〜147°、北緯31〜46°の304点）、東北＝0.4°間隔（東経137〜143.4°、北緯37〜41.8°の221点）。</li>
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
-  <li>1回の取得で地点数ぶんの回数を使う（無料枠は1日1万回）。地域ごとに、取得から60分以内は端末に保存した分を使う。</li>
+  <li>1回の取得で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
+    端末で使った回数を数え、上限に近いときは待ってから取りに行く。地域ごとに、取得から60分以内は端末に保存した分を使う。</li>
   <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
   <li>地図：Natural Earth（パブリックドメイン）を簡略化して埋め込み。作り方は tools/make-coast.js。</li>
 </ul>
@@ -132,8 +133,10 @@ const SPOTS=[
 // 東北は0.25°まで寄せ、奥羽山脈の東西で寒気の効き方が違うところまで見えるようにする。
 // up＝描画前に格子を何倍に補間するか（等圧線を角ばらせないため）、pst＝等圧線の間隔、lab＝気圧の数字を付ける間隔
 const REGS={
-  jp:{name:'日本付近',w:128,e:148,s:30,n:46,st:1,up:4,pst:4,lab:8,coast:COAST_J,names:false},
-  th:{name:'東北',w:137,e:143.5,s:37,n:41.75,st:0.25,up:2,pst:2,lab:4,coast:COAST_T,names:true}
+  // 地点数＝Open-Meteo の回数。無料枠は1分600回なので、2地域を続けて見ても収まるよう 304＋221＝525点に抑える
+  // （東北を0.25°・540点にしていた版は、日本付近と続けて開くと1分の上限を超えた）
+  jp:{name:'日本付近',w:129,e:147,s:31,n:46,st:1,up:4,pst:4,lab:8,coast:COAST_J,names:false},
+  th:{name:'東北',w:137,e:143.4,s:37,n:41.8,st:0.4,up:2,pst:2,lab:4,coast:COAST_T,names:true}
 };
 let RK,G,NX,NY,UP;
 function setReg(k){RK=REGS[k]?k:'jp';G=REGS[RK];NX=Math.round((G.e-G.w)/G.st)+1;NY=Math.round((G.n-G.s)/G.st)+1;UP=G.up}
@@ -163,29 +166,51 @@ try{Object.assign(lay,JSON.parse(localStorage.getItem(LAYK)||'{}'))}catch(e){}
 for(const k in lay)$('L_'+k).checked=!!lay[k];
 
 // ---------- 取得 ----------
-function pts(){const a=[];for(let j=0;j<NY;j++)for(let i=0;i<NX;i++)a.push([G.s+j*G.st,G.w+i*G.st]);return a}
+// 0.4°刻みは小数の誤差が出る（37.400000000000006 など）ので丸めてから送る
+const rd=v=>Math.round(v*1000)/1000;
+function pts(){const a=[];for(let j=0;j<NY;j++)for(let i=0;i<NX;i++)a.push([rd(G.s+j*G.st),rd(G.w+i*G.st)]);return a}
+
+// Open-Meteo の回数を端末で数え、上限の手前で待つ（制限にかかってから謝るより、かからないほうがよい）
+// 同じ端末の別タブ・別ページも数えられるよう localStorage に置く。上限は余裕を見て少し低めにする
+const CALLK='tenki_om_calls',LIM=[[60e3,540],[3600e3,4500]];
+function calls(){try{const a=JSON.parse(localStorage.getItem(CALLK)||'[]');return Array.isArray(a)?a.filter(x=>Date.now()-x[0]<3600e3):[]}catch(e){return []}}
+function record(n){const a=calls();a.push([Date.now(),n]);try{localStorage.setItem(CALLK,JSON.stringify(a))}catch(e){}}
+function waitMs(n){
+  const a=calls().sort((x,y)=>x[0]-y[0]),now=Date.now();let w=0;
+  for(const [span,lim] of LIM){
+    const win=a.filter(x=>now-x[0]<span);let used=win.reduce((s,x)=>s+x[1],0);
+    for(const x of win){if(used+n<=lim)break;used-=x[1];w=Math.max(w,x[0]+span-now)}
+  }
+  return w;
+}
+async function waitBudget(n,my){
+  for(;;){
+    const w=waitMs(n);if(w<=0)return true;if(my!==seq)return false;
+    $('stamp').textContent=`回数制限を避けるため、あと${Math.ceil(w/1000)}秒待ってから取得…`;
+    await new Promise(r=>setTimeout(r,Math.min(w,1000)));
+  }
+}
 const gkey=()=>`${G.w},${G.e},${G.s},${G.n},${G.st}`;
 
-async function getChunk(pts,res3){
+async function getChunk(pts){
   const p=new URLSearchParams({latitude:pts.map(x=>x[0]).join(','),longitude:pts.map(x=>x[1]).join(','),
     hourly:'pressure_msl,temperature_850hPa',timezone:'Asia/Tokyo',forecast_days:'10',cell_selection:'nearest'});
-  if(res3)p.set('temporal_resolution','hourly_3');
+  record(pts.length);
   const r=await fetch('https://api.open-meteo.com/v1/forecast?'+p);
   let j=null;try{j=await r.json()}catch(e){}
-  if(!r.ok){const e=new Error(j&&j.reason?j.reason:'HTTP '+r.status);e.status=r.status;throw e}
+  if(!r.ok){
+    if(r.status===429)record(600); // 制限にかかったら、この1分はもう送らない
+    const e=new Error(j&&j.reason?j.reason:'HTTP '+r.status);e.status=r.status;throw e}
   return Array.isArray(j)?j:[j];
 }
-async function fetchAll(){
+async function fetchAll(my){
   // URLが長くなりすぎないよう90地点ずつに分ける
   const P0=pts(),chunks=[];for(let k=0;k<P0.length;k+=90)chunks.push(P0.slice(k,k+90));
-  let res3=true,out;
-  try{out=await Promise.all(chunks.map(c=>getChunk(c,res3)))}
-  catch(e){
-    // 3時間ごとの指定が通らない場合に備え、1時間ごとで取り直して手元で間引く
-    if(e.status!==400)throw e;
-    res3=false;out=await Promise.all(chunks.map(c=>getChunk(c,false)));
-  }
-  const locs=out.flat();
+  if(!await waitBudget(P0.length,my))return null;
+  $('stamp').textContent='取得中…';
+  // 1時間ごとで取り、手元で3時間ごとに間引く。3時間ごとの指定は確かでなく、
+  // 断られて取り直すと回数が倍になるため使わない
+  const locs=(await Promise.all(chunks.map(getChunk))).flat();
   const time=locs[0].hourly.time,idx=[];
   time.forEach((t,i)=>{if(+t.slice(11,13)%3===0)idx.push(i)});
   const r1=v=>v==null?null:Math.round(v*10)/10;
@@ -200,11 +225,11 @@ async function load(force,keep){
   let d=null,cached=false;
   if(!force){try{const c=JSON.parse(localStorage.getItem(CACHE+rk)||'null');if(c&&c.key===gkey()&&Date.now()-c.at<MAXAGE){d=c;cached=true}}catch(e){}}
   try{
-    if(!d){d=await fetchAll();if(my!==seq)return;try{localStorage.setItem(CACHE+rk,JSON.stringify(d))}catch(e){}}
+    if(!d){d=await fetchAll(my);if(my!==seq||!d)return;try{localStorage.setItem(CACHE+rk,JSON.stringify(d))}catch(e){}}
   }catch(e){
     if(my!==seq)return;
     $('stamp').textContent='取得失敗';
-    $('err').textContent=(e.status===429?'Open-Meteo の回数制限にかかった。しばらく待ってから再取得。':'予報を取得できなかった（'+e.message+'）。ネット接続を確認。');
+    $('err').textContent=(e.status===429?`Open-Meteo の回数制限にかかった（${e.message}）。1分ほど待ってから再取得。`:'予報を取得できなかった（'+e.message+'）。ネット接続を確認。');
     return;
   }
   D=d;memo=new Map();
