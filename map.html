@@ -80,7 +80,7 @@ details{margin-top:28px}
   <div class="row"><span class="segl">地域</span><span id="reg" class="chips" role="group" aria-label="地域"></span></div>
   <div class="row">
     <span class="segl">注目のゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select>
-    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="off">なし</button></span>
+    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="off">なし</button></span>
   </div>
 </div>
 
@@ -100,6 +100,8 @@ details{margin-top:28px}
     <div id="strip" class="strip" role="list"></div>
     <div class="sl">降水（3時間ごと。青系＝雪、緑〜赤＝雨）</div>
     <div id="strip2" class="strip" role="list"></div>
+    <div class="sl">積雪（地面に積もっている深さ。モデルの値）</div>
+    <div id="strip3" class="strip" role="list"></div>
     <div id="days"></div>
     <div class="sub" id="fsub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今</div>
 
@@ -119,6 +121,9 @@ details{margin-top:28px}
     <div class="sl">雨（3時間の降水量 mm）</div>
     <div id="rbar" class="bar"></div>
     <div id="rnum" class="num"></div>
+    <div class="sl">積雪（地面に積もっている深さ cm）</div>
+    <div id="dbar" class="bar"></div>
+    <div id="dnum" class="num"></div>
     <div class="legend">
       <span><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
       <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
@@ -137,6 +142,8 @@ details{margin-top:28px}
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
   <li>降水は3時間の合計。雪の水換算（1cm≒0.7mm）が雨より多いところを雪の色で塗る。雪雲は地形で局地的に決まるので、
     全国（1°）では大まかな塊にしかならない。降り分けを見るなら地方の地図で。山の上の量は実際より少なく出やすい。</li>
+  <li>積雪はモデルが計算した「地面に積もっている深さ」で、実測ではない。格子が粗く標高も低めに扱われるため、山では実際より少なく出やすい。
+    増えるか減るかの傾向を見る用途。日本付近で優先される気象庁モデルは積雪を出さないので、空のときは「出ない」と表示する。</li>
   <li>この端末から直接取るときは、1回で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
     端末で使った回数を数え、上限に近いときは待ってから取りに行く。</li>
   <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
@@ -180,6 +187,19 @@ function pcol(r,s){
   const snow=s/0.7>=r,v=snow?s:r;if(v<0.15)return null;
   return [...ramp(snow?SNOW:RAIN,v),Math.round(255*Math.min(.9,.35+.55*v/0.6))];
 }
+// null のマスを、上下左右に値のあるマスの平均で埋める（数回で届かない所は0）
+function fillNull(src,nx,ny){
+  let a=src.slice();
+  for(let r=0;r<4;r++){const b=a.slice();let left=0;
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const q=j*nx+i;if(a[q]!=null)continue;
+      let s=0,n=0;for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=i+di,y=j+dj;if(x<0||y<0||x>=nx||y>=ny)continue;const v=a[y*nx+x];if(v!=null){s+=v;n++}}
+      if(n)b[q]=s/n;else left++}
+    a=b;if(!left)break}
+  return a.map(v=>v==null?0:v);
+}
+// 積雪の色：白→水色→青→紫。1cm未満は塗らない
+const SDC=[[1,[235,242,250]],[10,[190,220,245]],[30,[120,175,235]],[50,[70,120,220]],[100,[60,60,190]],[200,[120,40,170]],[300,[200,60,190]]];
+function dcol(v){if(v==null||v<1)return null;return [...ramp(SDC,v),Math.round(255*Math.min(.92,.5+.42*v/30))]}
 function pdesc(r,s){
   const a=[];if(s>=0.5)a.push(`雪 ${Math.round(s*10)/10}cm`);if(r>=0.5)a.push(`雨 ${Math.round(r*10)/10}mm`);
   return a.length?a.join('＋'):(r>0.1||s>0.1)?'ごく弱い降水':'降水なし';
@@ -188,9 +208,9 @@ function pdesc(r,s){
 
 let RK,G,NX,NY,UP;
 function setReg(k){RK=REGIONS[k]?k:'jp';G={...REGIONS[RK],coast:(window.COASTS||{})[RK]||[]};NX=Math.round((G.e-G.w)/G.st)+1;NY=Math.round((G.n-G.s)/G.st)+1;UP=G.up}
-const CACHE='tenki_map_v4_',LAYK='tenki_map_layers',REGK='tenki_map_region',MAXAGE=60*60*1000;
-// 形式の違う古い保存分を消す（v1＝地域切替前、v2＝降水なし、v3＝全国が沖縄を含まない範囲）
-try{for(const k of ['tenki_map_v1','tenki_map_v2_jp','tenki_map_v2_th','tenki_map_v3_jp','tenki_map_v3_th'])localStorage.removeItem(k)}catch(e){}
+const CACHE='tenki_map_v5_',LAYK='tenki_map_layers',REGK='tenki_map_region',MAXAGE=60*60*1000;
+// 形式の違う古い保存分を消す（v1＝地域切替前、v2＝降水なし、v3＝全国が沖縄を含まない範囲、v4＝積雪なし）
+try{for(const k of Object.keys(localStorage))if(/^tenki_map_v[1-4]/.test(k))localStorage.removeItem(k)}catch(e){}
 
 // 注目のゲレンデ（降雪ボードと共有。common.js の loadPick/savePick）
 const pick=loadPick();
@@ -204,7 +224,7 @@ let D=null,cur=0,timer=null,memo=new Map(),seq=0;
 let lay={fm:'cold',cold:1,isob:1,hl:1};
 const CHK=['cold','isob','hl'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
-if(!['cold','pcp','off'].includes(lay.fm))lay.fm='cold';
+if(!['cold','pcp','sd','off'].includes(lay.fm))lay.fm='cold';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
 const saveLay=()=>{try{localStorage.setItem(LAYK,JSON.stringify(lay))}catch(_){}};
 
@@ -356,6 +376,9 @@ function frame(k){
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=[-6,-12].map(L=>({L,lines:contour(f.Tu,L)}))}
   const R=D.R&&fill(D.R[k],NX,NY),S=D.S&&fill(D.S[k],NX,NY);
   if(R&&S){f.Ru=upsample(R,NX,NY,UP);f.Su=upsample(S,NX,NY,UP);f.R=R;f.S=S} // 補間で負になる所は pcol で0扱い
+  // 積雪：海は null。塗るのは陸の形で切り抜くので、海側は隣の陸の値で埋めておく
+  // （0で埋めると海岸近くの積雪が薄まり、海岸線に沿って白く抜けて見えるため）
+  if(D.SD&&D.SD[k]&&D.SD[k].some(v=>v!=null)){const a=fillNull(D.SD[k],NX,NY);f.SDu=upsample(a,NX,NY,UP);f.SD=a}
   memo.set(k,f);return f;
 }
 // 格子の値を任意の点で読む（双線形）
@@ -369,13 +392,16 @@ function at(a,lat,lon){
 
 // ---------- 注目のゲレンデの推移と要約 ----------
 const inG=r=>r.lat>=G.s&&r.lat<=G.n&&r.lon>=G.w&&r.lon<=G.e;
-let fT=[],fR=[],fS=[],fIn=false;
+let fT=[],fR=[],fS=[],fD=[],fIn=false;
+// その時刻のデータに積雪が1点でもあるか（モデルが積雪を出さないときは全部 null）
+const hasSD=()=>!!D&&!!D.SD&&D.SD.some(r=>r&&r.some(v=>v!=null));
 function prepF(){
-  fIn=!!D&&inG(F);fT=[];fR=[];fS=[];
+  fIn=!!D&&inG(F);fT=[];fR=[];fS=[];fD=[];
   if(!fIn)return;
   fT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),F.lat,F.lon));
   const g=(A,k)=>A?Math.max(0,at(fill(A[k],NX,NY),F.lat,F.lon)||0):null;
   fR=D.times.map((_,k)=>g(D.R,k));fS=D.times.map((_,k)=>g(D.S,k));
+  if(hasSD())fD=D.times.map((_,k)=>{const r=D.SD[k];return r?Math.max(0,at(r.map(v=>v==null?0:v),F.lat,F.lon)):null});
 }
 function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-6?'山で雪の目安':'雪の目安（−6℃）に届かない'}
 function summary(){
@@ -410,6 +436,8 @@ function buildStrip(){
   $('strip').innerHTML=D.times.map((t,k)=>`<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${fT[k]==null?'transparent':css(col(fT[k]))}" title="${lab(t)} ${fmt(fT[k])}℃"></i>`).join('');
   $('strip2').innerHTML=D.times.map((t,k)=>{const c=fIn&&D.R?pcol(fR[k],fS[k]):null;
     return `<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${c?`rgb(${c[0]} ${c[1]} ${c[2]}/${(c[3]/255).toFixed(2)})`:'transparent'}" title="${lab(t)} ${fIn&&D.R?pdesc(fR[k],fS[k]):''}"></i>`}).join('');
+  $('strip3').innerHTML=D.times.map((t,k)=>{const c=fIn&&fD.length?dcol(fD[k]):null;
+    return `<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${c?`rgb(${c[0]} ${c[1]} ${c[2]}/${(c[3]/255).toFixed(2)})`:'transparent'}" title="${lab(t)} ${fIn&&fD.length?'積雪 '+Math.round(fD[k]||0)+'cm':'積雪データなし'}"></i>`}).join('');
   $('days').innerHTML=D.times.map((t,k)=>t.endsWith('T00:00')?`<span style="left:${k/n*100}%">${+t.slice(5,7)}/${+t.slice(8,10)}</span>`:'').join('');
   // 狭い画面ではラベルが重なるので1日おきにする
   const sp=[...$('days').children];if(sp.length>1&&$('days').clientWidth/sp.length<38)sp.forEach((e,i)=>{if(i%2)e.remove()});
@@ -447,7 +475,15 @@ function draw(){
     coast('land',true); // 降水は地図の上に透かして重ねる。海岸線は最後に上から引く
     paint(f.Ru.nx,f.Ru.ny,i=>pcol(f.Ru.a[i],f.Su.a[i]));
     coast('line');
+  }else if(lay.fm==='sd'&&f.SDu){
+    coast('land',true);
+    ctx.save();ctx.clip();          // coast() が描いた陸の形がそのまま切り抜きになる
+    paint(f.SDu.nx,f.SDu.ny,i=>dcol(f.SDu.a[i]));
+    ctx.restore();
+    coast('line');
   }else coast('land');
+  // 積雪を選んだのにデータに無いとき：黙って白い地図を出すと「積雪0」と読めてしまうので、はっきり書く
+  const sdMissing=lay.fm==='sd'&&!f.SDu;
   const g2px=(u,p)=>[X(G.w+p[0]*G.st/u),Y(G.s+p[1]*G.st/u)];
   const boxes=[];
   const label=(txt,x,y,color,size)=>{
@@ -485,12 +521,14 @@ function draw(){
   spots(boxes,label);
   if(lay.cold&&f.cold){tag(f.cold[0].lines,UP,'−6℃','#1238a8',12);tag(f.cold[1].lines,UP,'−12℃','#7a1fa2',12)}
   if(lay.isob&&f.isob)for(const {L,lines} of f.isob)if(L%G.lab===0)tag(lines,UP,String(L),'#222',11);
+  if(sdMissing){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const t='このデータでは積雪が出ない（モデルが積雪を出していない）',w=ctx.measureText(t).width+20;
+    ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,W/2,27)}
   // 読み出し
   const p=at(f.P,F.lat,F.lon);
   if(fIn){
     const v=fT[cur];
     $('now').innerHTML=`${lab(D.times[cur])} <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
-    $('nows').textContent=`${judge(v)}${D.R?` ・ 3時間の降水：${pdesc(fR[cur],fS[cur])}`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
+    $('nows').textContent=`${judge(v)}${D.R?` ・ 3時間の降水：${pdesc(fR[cur],fS[cur])}`:''}${fD.length?` ・ 積雪 ${Math.round(fD[cur]||0)}cm`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
   }else{
     $('now').textContent=lab(D.times[cur]);
     $('nows').textContent=`${F.n}はこの地図の外`;
@@ -517,7 +555,7 @@ function coast(how,noLine){
   // 全国の地図は島が多いので線を細くする
   if(!noLine){ctx.lineWidth=RK==='jp'?0.8:1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke()}
 }
-function markSel(){for(const id of ['strip','strip2'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===cur))}
+function markSel(){for(const id of ['strip','strip2','strip3'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===cur))}
 
 // ---------- 目盛り ----------
 {
@@ -530,7 +568,7 @@ function markSel(){for(const id of ['strip','strip2'])[...$(id).children].forEac
     $(bar).style.background=`linear-gradient(90deg,${st.map(([,c],i)=>`${css(c)} ${(i/n*100).toFixed(1)}%`).join(',')})`;
     $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/n*100}%">${v}</span>`).join('');
   };
-  pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');
+  pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');
 }
 
 // ---------- 操作 ----------
@@ -545,7 +583,7 @@ $('play').addEventListener('click',()=>{
   timer=setInterval(()=>{if(cur>=D.times.length-1){stop();return}go(cur+1)},500);
 });
 $('slider').addEventListener('input',e=>{stop();go(+e.target.value)});
-for(const id of ['strip','strip2'])$(id).addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
+for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(cur-1)}if(e.key==='ArrowRight'){stop();go(cur+1)}});
 for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();draw()});
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm)};

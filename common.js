@@ -88,8 +88,8 @@
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push([rd(G.s + j * G.st), rd(G.w + i * G.st)]);
     return { nx, ny, pts };
   }
-  // データ形式の印。末尾の p1＝降水入り。ページと取得スクリプトで同じものを使い、違えば取り直す
-  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p1`;
+  // データ形式の印。末尾の p2＝降水・積雪入り（p1＝降水まで）。ページと取得スクリプトで同じものを使い、違えば取り直す
+  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p2`;
 
   // 降水は「その時刻までの1時間」の量なので、3時間ぶん（i-2〜i）を足す。
   // 雨＝降水−雪の水換算（雪1cm≒水0.7mm。Open-Meteo の換算に合わせる）
@@ -106,10 +106,14 @@
       T: idx.map(i => locs.map(l => r1(l.hourly.temperature_850hPa[i]))),
       R: idx.map((_, k) => rs.map(x => x[k][0])),
       S: idx.map((_, k) => rs.map(x => x[k][1])),
+      // 積雪深（m→cm）。モデルによっては出さないので null のことがある（ページ側で「出ない」と表示する）
+      SD: idx.map(i => locs.map(l => (l.hourly.snow_depth && l.hourly.snow_depth[i] != null ? Math.round(l.hourly.snow_depth[i] * 100) : null))),
     };
   }
-  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall';
+  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall,snow_depth';
   const SKI_DAILY = 'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max';
+  // 積雪深は日別の項目が無いので1時間ごとで取り、1日の最大を積雪とする
+  const SKI_HOURLY = 'temperature_850hPa,snow_depth';
 
   // 端末に保存した ☆ と ◎。知らない名前（一覧から外したもの）は捨てる
   function loadPick() {
@@ -122,6 +126,6 @@
   function savePick(p) { try { localStorage.setItem(FAVK, JSON.stringify(p.fav)); localStorage.setItem(FOCK, p.focus); } catch (e) { } }
   const AREAS = Object.entries(REGIONS).filter(([k]) => RESORTS.some(r => r.ar === k)).map(([k, v]) => [k, v.name]);
 
-  const api = { RESORTS, REGIONS, AREAS, FAV0, FOCUS0, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, loadPick, savePick };
+  const api = { RESORTS, REGIONS, AREAS, FAV0, FOCUS0, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, SKI_HOURLY, loadPick, savePick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(g, api);
 })(this);

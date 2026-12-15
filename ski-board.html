@@ -39,6 +39,13 @@ table{border-collapse:collapse;font-size:13px}
 #err{color:var(--acc);font-weight:600}
 details{margin-top:28px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* 表の切替（降雪／降水／積雪） */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
+.seg button{border:0;border-radius:0}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:rgb(var(--snow));color:#fff;font-weight:700}
+.hrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.hrow h2{margin-right:auto}
 #grid td .pf{font-size:11px;color:var(--sub);display:block}
 #grid tr.fc td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 #pick{margin-top:16px}
@@ -75,16 +82,15 @@ details{margin-top:28px}
   <div id="plist"></div>
 </details>
 
-<h2>日別の降雪量（cm）と最高／最低気温</h2>
+<div class="hrow"><h2 id="gtitle">日別の降雪量（cm）と最高／最低気温</h2>
+  <span class="seg" id="mode" role="group" aria-label="表に出す量"><button data-m="snow">降雪</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button></span></div>
 <div class="card scroll"><table id="grid"></table></div>
 <div class="legend">
-  <span><span class="sw" style="background:rgb(30 105 225/.15)"></span>少し</span>
-  <span><span class="sw" style="background:rgb(30 105 225/.5)"></span>10cm台</span>
-  <span><span class="sw" style="background:rgb(30 105 225/1)"></span>30cm以上</span>
+  <span id="mleg"></span>
   <span><span class="star">★</span> 当たり日候補（15cm以上＋最高気温0℃以下）</span>
   <span><span class="rain">雨</span> 雨混じり（雨換算3mm以上・最高1℃超）</span>
   <span>薄い列＝過去7日（実況ではなくモデル値）／枠＝今日</span>
-  <span>直近30日合計＝昨日までの30日間のモデル降雪量の和（積雪深ではない）</span>
+  <span id="m2leg"></span>
   <span>行をタップすると下に詳細。赤い縁＝注目のゲレンデ</span>
 </div>
 
@@ -108,6 +114,8 @@ details{margin-top:28px}
   <li>座標と標高はゲレンデ中腹付近の概略値。common.js の RESORTS を書き換えれば地点を足したり外したりできる（地図・記録にも効く）。</li>
   <li>格子の幅は数km〜十数kmあるため、山の降雪は実際より少なく出やすい。絶対量より「どの日に寄るか」を見る用途向け。</li>
   <li>過去7日・直近30日合計はモデルの再計算値で、積雪深の実測ではない。</li>
+  <li>「積雪」はモデルが計算した地面の雪の深さ（その日の最大）。日本付近で優先される気象庁モデルは積雪を出さないため、空なら別のモデル（ECMWF→GFS→ICON の順）から取る。
+    どのモデルかは上の取得時刻の横に出す。格子が粗く山では少なめに出やすいので、増減の傾向を見る用途。</li>
   <li>鳥海山・月山は斜面中腹（標高1400m想定）の概略点。月山スキー場は冬季閉鎖で春〜夏営業のため、雪の「貯金」を見る用途。</li>
 </ul>
 </details>
@@ -127,7 +135,10 @@ setNow();
 const DOW='日月火水木金土';
 const r1=v=>v==null?'–':(Math.round(v*10)/10);
 const r0=v=>v==null?'–':Math.round(v);
-let pick=loadPick(),F=null,ALL=null,src=null,at=null,sel=null;
+let pick=loadPick(),F=null,ALL=null,src=null,at=null,sel=null,sdModel;
+// 表に出す量：snow＝降雪／pcp＝降水／sd＝積雪。端末に覚える
+const MKEY='tenki_board_mode';
+let mode=(()=>{try{const m=localStorage.getItem(MKEY);return ['snow','pcp','sd'].includes(m)?m:'snow'}catch(e){return 'snow'}})();
 // ALL：名前→元データ。サイトのファイルなら50か所、直接取ったなら☆と◎の分だけ
 const byName=n=>RESORTS.find(r=>r.n===n);
 const favs=()=>RESORTS.filter(r=>pick.fav.includes(r.n));
@@ -135,7 +146,7 @@ const favs=()=>RESORTS.filter(r=>pick.fav.includes(r.n));
 function url(list){
   const p=new URLSearchParams({
     latitude:list.map(s=>s.lat).join(','),longitude:list.map(s=>s.lon).join(','),elevation:list.map(s=>s.el).join(','),
-    daily:SKI_DAILY,hourly:'temperature_850hPa',timezone:'Asia/Tokyo',past_days:'30',forecast_days:'10',wind_speed_unit:'ms'
+    daily:SKI_DAILY,hourly:SKI_HOURLY,timezone:'Asia/Tokyo',past_days:'30',forecast_days:'10',wind_speed_unit:'ms'
   });
   return 'https://api.open-meteo.com/v1/forecast?'+p;
 }
@@ -150,7 +161,7 @@ async function load(){
       const r=await fetch('data/ski.json',{cache:'no-cache'});
       if(r.ok){const s=await r.json();
         const same=s&&Array.isArray(s.names)&&JSON.stringify(s.names)===JSON.stringify(RESORTS.map(x=>x.n))&&JSON.stringify(s.spots)===JSON.stringify(RESORTS.map(x=>[x.lat,x.lon,x.el]));
-        if(same&&Date.now()-s.at<7*3600e3){ALL=new Map(s.names.map((n,i)=>[n,s.raw[i]]));src='site';at=s.at}}
+        if(same&&Date.now()-s.at<7*3600e3){ALL=new Map(s.names.map((n,i)=>[n,s.raw[i]]));src='site';at=s.at;sdModel=s.sdModel}}
     }catch(e){} // file:// で開いたときなど
     if(!ALL)await direct();
     render();
@@ -166,22 +177,29 @@ async function direct(){
   if(!res.ok)throw new Error('HTTP '+res.status);
   let j=await res.json();if(!Array.isArray(j))j=[j];
   ALL=new Map(need.map((s,i)=>[s.n,j[i]]));src='direct';at=Date.now();
+  // 直接取るのは自動選択だけ（別モデルの頼み直しは回数を食うので Actions 側に任せる）
+  sdModel=j.some(x=>(x.hourly.snow_depth||[]).some(v=>v!=null))?'best_match':null;
 }
 function stampText(){
   const t=new Date(at);
-  $('stamp').textContent=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${src==='site'?'（自動・3時間ごと）':'（この端末から）'} ・ 過去7日＋今後10日`;
+  $('stamp').textContent=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${src==='site'?'（自動・3時間ごと）':'（この端末から）'} ・ 過去7日＋今後10日 ・ 積雪：${sdModel?SDNAME[sdModel]||sdModel:'出ない'}`;
 }
 
+const SDNAME={best_match:'自動選択',ecmwf_ifs025:'ECMWF',gfs_seamless:'GFS',icon_seamless:'ICON'};
 function prep(d,s){
   const D=d.daily,H=d.hourly;
   // 850hPaの1日の最低：サイトのファイルは計算済み（t850min）。直接取ったときは1時間ごとから求める
   let t850={};
   if(D.t850min)D.time.forEach((t,i)=>{t850[t]=D.t850min[i]});
   else H.time.forEach((t,i)=>{const k=t.slice(0,10),v=H.temperature_850hPa[i];if(v==null)return;if(t850[k]==null||v<t850[k])t850[k]=v});
+  // 積雪：サイトのファイルは1日の最大を cm で計算済み（sdmax）。直接取ったときは1時間ごと（m）から求める
+  let sd={};
+  if(D.sdmax)D.time.forEach((t,i)=>{sd[t]=D.sdmax[i]});
+  else if(H.snow_depth)H.time.forEach((t,i)=>{const k=t.slice(0,10),v=H.snow_depth[i];if(v==null)return;const c=Math.round(v*100);if(sd[k]==null||c>sd[k])sd[k]=c});
   const all=D.time.map((t,i)=>{
     const snow=D.snowfall_sum[i]??0,pr=D.precipitation_sum[i]??0,tx=D.temperature_2m_max[i],tn=D.temperature_2m_min[i];
     const rain=Math.max(0,pr-snow/0.7);
-    return {t,snow,pr,tx,tn,gust:D.wind_gusts_10m_max[i],t850:t850[t],rain,
+    return {t,snow,pr,tx,tn,gust:D.wind_gusts_10m_max[i],t850:t850[t],sd:sd[t]??null,rain,
       star:snow>=15&&tx!=null&&tx<=0,
       wet:rain>=3&&tx!=null&&tx>1};
   });
@@ -189,7 +207,9 @@ function prep(d,s){
   const from=`${d7.getFullYear()}-${pad(d7.getMonth()+1)}-${pad(d7.getDate())}`;
   const days=all.filter(x=>x.t>=from);
   const sum30=all.filter(x=>x.t<today).reduce((a,x)=>a+x.snow,0);
-  return {s,days,sum30,hours:H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]})).filter(h=>h.t>=from)};
+  const pr30=all.filter(x=>x.t<today).reduce((a,x)=>a+x.pr,0);
+  const sdNow=(all.find(x=>x.t===today)||{}).sd??null;
+  return {s,days,sum30,pr30,sdNow,hours:H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]})).filter(h=>h.t>=from)};
 }
 
 function head(t){
@@ -217,13 +237,17 @@ function render(){
     const fg=a>.5?'#fff':'inherit';
     return `<td class="${cls(t)}" style="background:rgb(var(--snow)/${a});color:${fg}"><span class="s">${r0(v)}</span><span class="t">℃</span></td>`;
   };
-  let h=`<thead><tr><th>地点</th><th>直近30日<br>合計</th>${dates.map(t=>`<th class="${cls(t)}">${head(t)}</th>`).join('')}</tr></thead><tbody>`;
+  const M=MODES[mode];
+  $('gtitle').textContent=M.title;$('mleg').innerHTML=M.leg;$('m2leg').textContent=M.leg2;
+  for(const b of $('mode').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.m===mode);
+  let h=`<thead><tr><th>地点</th><th>${M.col2}</th>${dates.map(t=>`<th class="${cls(t)}">${head(t)}</th>`).join('')}</tr></thead><tbody>`;
   if(fd)h+=`<tr><td>上空の寒気<br><span class="pf">${esc(F.n)}・850hPa最低</span></td><td></td>${dates.map(t=>{const d=fd.days.find(x=>x.t===t);return coldCell(d&&d.t850,t)}).join('')}</tr>`;
-  h+=data.map(x=>`<tr data-n="${esc(x.s.n)}" class="${x.s===sel?'sel':''}${x.s===F?' fc':''}"><td>${esc(x.s.n)}<span class="pf">${esc(x.s.pref)}${x.s.note?'・'+esc(x.s.note):''}</span></td><td><span class="s">${r0(x.sum30)}</span><span class="t">cm</span></td>${x.days.map(d=>{
-    const a=Math.min(1,d.snow/30),fg=a>.5?'#fff':'inherit';
+  h+=data.map(x=>`<tr data-n="${esc(x.s.n)}" class="${x.s===sel?'sel':''}${x.s===F?' fc':''}"><td>${esc(x.s.n)}<span class="pf">${esc(x.s.pref)}${x.s.note?'・'+esc(x.s.note):''}</span></td><td>${M.v2(x)}</td>${x.days.map(d=>{
+    const [v,a,rgb]=M.cell(d),fg=a>.5?'#fff':'inherit';
     const mark=d.star?'<span class="star">★</span>':d.wet?'<span class="rain">雨</span>':'';
-    return `<td class="${cls(d.t)}" style="background:rgb(var(--snow)/${a.toFixed(2)});color:${fg}" title="降水${r1(d.pr)}mm 突風${r1(d.gust)}m/s"><span class="s">${d.snow<0.5?'·':r0(d.snow)}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
+    return `<td class="${cls(d.t)}" style="background:rgb(${rgb}/${a.toFixed(2)});color:${fg}" title="降雪${r1(d.snow)}cm 降水${r1(d.pr)}mm 積雪${d.sd==null?'–':d.sd+'cm'} 突風${r1(d.gust)}m/s"><span class="s">${v}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
   }).join('')}</tr>`).join('');
+  if(mode==='sd'&&data.length&&!data.some(x=>x.days.some(d=>d.sd!=null)))h+=`<tr><td colspan="${dates.length+2}" id="empty">このデータでは積雪が出ない（モデルが積雪を出していない）。降雪か降水に切り替えて見る。</td></tr>`;
   if(!data.length)h+=`<tr><td colspan="${dates.length+2}" id="empty">☆のゲレンデがない。上の「ゲレンデを選ぶ」で☆を付けると、ここに並ぶ。</td></tr>`;
   $('grid').innerHTML=h+'</tbody>';
 
@@ -242,12 +266,33 @@ function render(){
   drawChart();detail();
 }
 
+// 表の切替ごとの中身。色は降雪・積雪＝青系、降水＝雨の色
+const SNOWC='var(--snow)',RAINC='194 122 0',SDC='70 60 190';
+const dot=(v,lim)=>v==null?'–':v<lim?'·':r0(v);
+const MODES={
+  snow:{title:'日別の降雪量（cm）と最高／最低気温',col2:'直近30日<br>合計',
+    v2:x=>`<span class="s">${r0(x.sum30)}</span><span class="t">cm</span>`,
+    cell:d=>[dot(d.snow,.5),Math.min(1,d.snow/30),SNOWC],
+    leg:'<span class="sw" style="background:rgb(30 105 225/.15)"></span>少し <span class="sw" style="background:rgb(30 105 225/.5)"></span>10cm台 <span class="sw" style="background:rgb(30 105 225/1)"></span>30cm以上',
+    leg2:'直近30日合計＝昨日までの30日間のモデル降雪量の和（積雪深ではない）'},
+  pcp:{title:'日別の降水量（mm・雪も水に直した量）と最高／最低気温',col2:'直近30日<br>合計',
+    v2:x=>`<span class="s">${r0(x.pr30)}</span><span class="t">mm</span>`,
+    cell:d=>[dot(d.pr,.5),Math.min(1,d.pr/30),d.snow>0&&d.snow/0.7>=d.pr*.5?SNOWC:RAINC],
+    leg:'<span class="sw" style="background:rgb(194 122 0/.6)"></span>主に雨 <span class="sw" style="background:rgb(30 105 225/.6)"></span>主に雪（濃いほど多い・30mmで最も濃い）',
+    leg2:'降水＝雨と雪の合計を水の量で（水1mm≒雪0.7cm）。直近30日合計は昨日までの30日間'},
+  sd:{title:'日別の積雪（cm・その日の最大）と最高／最低気温',col2:'今日の<br>積雪',
+    v2:x=>x.sdNow==null?'–':`<span class="s">${r0(x.sdNow)}</span><span class="t">cm</span>`,
+    cell:d=>[d.sd==null?'–':d.sd<1?'·':r0(d.sd),d.sd==null?0:Math.min(1,d.sd/150),SDC],
+    leg:'<span class="sw" style="background:rgb(70 60 190/.2)"></span>30cm <span class="sw" style="background:rgb(70 60 190/.5)"></span>75cm <span class="sw" style="background:rgb(70 60 190/1)"></span>150cm以上',
+    leg2:'積雪＝モデルが計算した地面の雪の深さ（実測ではない）。山では少なめに出やすい'}
+};
+$('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;try{localStorage.setItem(MKEY,mode)}catch(e){};if(ALL)render()});
 function detail(){
   const x=data.find(d=>d.s===sel)||fd;
   if(!x){$('detail').innerHTML='';return}
   $('dtitle').textContent=`詳細：${x.s.n}（${x.s.pref}・標高${x.s.el}m想定）`;
-  $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th></tr></thead><tbody>${
-    x.days.map(d=>`<tr style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td></tr>`).join('')
+  $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th><th>積雪cm</th></tr></thead><tbody>${
+    x.days.map(d=>`<tr style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td><td>${d.sd==null?'–':d.sd}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
