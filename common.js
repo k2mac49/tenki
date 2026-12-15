@@ -165,13 +165,15 @@
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push([rd(G.s + j * G.st), rd(G.w + i * G.st)]);
     return { nx, ny, pts };
   }
-  // データ形式の印。末尾の p3＝1時間ごと（p2＝3時間ごと・降水と積雪入り）。ページと取得スクリプトで同じものを使い、違えば取り直す
-  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p3`;
+  // データ形式の印。末尾の p4＝風入り（p3＝1時間ごと、p2＝3時間ごと・降水と積雪入り）。ページと取得スクリプトで同じものを使い、違えば取り直す
+  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p4`;
 
   // 1時間ごとにそのまま持つ（以前は3時間ごとに間引いていた。取得の回数は同じで、捨てていた分を残すだけ）。
   // 降水は「その時刻までの1時間」の量。雨＝降水−雪の水換算（水1mm≒雪0.7cm。Open-Meteo の換算に合わせる）
   // ページは3時間ぶんを足して「その時刻までの3時間」として塗る（色の目盛りを3時間量のまま保つため）
   const r1 = v => (v == null ? null : Math.round(v * 10) / 10);
+  // 風速と風向（吹いてくる方角・度）から東西／南北の成分へ。c=0 で U、1 で V
+  const uv = (sp, dr, i, c) => { if (!sp || !dr || sp[i] == null || dr[i] == null) return null; const a = dr[i] * Math.PI / 180; return Math.round(-sp[i] * (c ? Math.cos(a) : Math.sin(a))); };
   function pack(locs, G) {
     const time = locs[0].hourly.time, idx = time.map((_, i) => i);
     const rs = locs.map(l => idx.map(i => { const pr = l.hourly.precipitation && l.hourly.precipitation[i], sn = l.hourly.snowfall && l.hourly.snowfall[i];
@@ -184,9 +186,16 @@
       S: idx.map((_, k) => rs.map(x => x[k][1])),
       // 積雪深（m→cm）。モデルによっては出さないので null のことがある（ページ側で「出ない」と表示する）
       SD: idx.map(i => locs.map(l => (l.hourly.snow_depth && l.hourly.snow_depth[i] != null ? Math.round(l.hourly.snow_depth[i] * 100) : null))),
+      // 風（m/s）。向きのままだと 350°と10°の間を混ぜられないので、東西（U・東向きが正）と南北（V・北向きが正）に分けて持つ。
+      // 矢印と読み上げには1m/s単位で足りるので整数にしてファイルを軽くする。W8＝上空1500m付近（850hPa）、W10＝地上10m
+      U8: idx.map(i => locs.map(l => uv(l.hourly.wind_speed_850hPa, l.hourly.wind_direction_850hPa, i, 0))),
+      V8: idx.map(i => locs.map(l => uv(l.hourly.wind_speed_850hPa, l.hourly.wind_direction_850hPa, i, 1))),
+      U10: idx.map(i => locs.map(l => uv(l.hourly.wind_speed_10m, l.hourly.wind_direction_10m, i, 0))),
+      V10: idx.map(i => locs.map(l => uv(l.hourly.wind_speed_10m, l.hourly.wind_direction_10m, i, 1))),
     };
   }
-  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall,snow_depth';
+  // 9項目。10を超えると回数が多く数えられるので、足すときは数を確かめる。風速は m/s で頼む（wind_speed_unit=ms）
+  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_speed_850hPa,wind_direction_850hPa';
   // weather_code＝その日の代表的な天気（WMOの天気コード）。項目が10を超えると回数が多く数えられるので、足すときは数を確かめる（いま8）
   const SKI_DAILY = 'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code';
   // 積雪深は日別の項目が無いので1時間ごとで取り、1日の最大を積雪とする

@@ -72,7 +72,7 @@ async function grid(G) {
     const c = pts.slice(k, k + 90);
     locs.push(...await om({
       latitude: c.map(p => p[0]).join(','), longitude: c.map(p => p[1]).join(','),
-      hourly: GRID_HOURLY, timezone: 'Asia/Tokyo', forecast_days: '10', cell_selection: 'nearest',
+      hourly: GRID_HOURLY, timezone: 'Asia/Tokyo', forecast_days: '10', cell_selection: 'nearest', wind_speed_unit: 'ms',
     }, c.length));
   }
   return pack(locs, G);

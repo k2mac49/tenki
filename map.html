@@ -141,6 +141,7 @@ details{margin-top:28px}
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
       <label><input type="checkbox" id="L_hl" checked>高・低</label>
       <label><input type="checkbox" id="L_bd" checked>県境・地方の境目</label>
+      <label><input type="checkbox" id="L_wind" checked>上空の風（矢印）</label>
     </div>
 
     <h2>目盛り</h2>
@@ -164,6 +165,7 @@ details{margin-top:28px}
       <span><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
       <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
       <span><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線 全国4hPa・地方2hPaごと（20hPaごとに太線、4の倍数でない線は破線）</span>
+      <span>➜ 上空1500m付近の風（矢印の向き＝風が吹いていく方向、長さ＝強さ。30m/sで約32px）。地上の風は右上の数値で出す</span>
       <span><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方の境目　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
       <span>●＝スキー場（主要50か所）、小さい●＝ローカルのスキー場（72か所。寄ったときだけ）、赤い輪＝注目のゲレンデ。寄ると名前も出す（重なる所は省く）</span>
     </div>
@@ -180,6 +182,7 @@ details{margin-top:28px}
     寄って見ている範囲の半分以上が地方に入ると、その地方の細かい格子を重ねる（範囲の外は全国の格子のまま）。</li>
   <li>海水温は Open-Meteo の海洋API（Marine）。全国の格子（1°）で、その日の平均を1日1回取る。時刻を動かしても変わらない。
     格子が粗いので、湾の中や海岸すれすれの値は大まか。黒潮・対馬暖流と寒流の境目のような大きな流れを見る用途。</li>
+  <li>風は予報モデルの値（推測ではない）。地図の矢印は上空1500m付近（850hPa）で、雪雲が流れていく向きの目安。右上の「地上の風」は地上10m。格子が粗く山の地形をならしているので、山頂やゲレンデの風は実際より弱く出やすい。リフトが止まるかどうかの判断には使えない。間の分は東西・南北の成分で混ぜて推定する。</li>
   <li>スキー場の天気マークは、その日の代表的な天気（WMOの天気コード）。雪の降り方の強弱までは表さない。</li>
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
   <li>降水はその時刻までの3時間の合計（1時間ごとの量を3つ足す）。雪の水換算（雪0.7cm≒水1mm）が雨より多いところを雪の色で塗る。雪雲は地形で局地的に決まるので、
@@ -274,8 +277,8 @@ const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
 // fm＝地図の色（cold＝寒気、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1};
-const CHK=['cold','isob','hl','bd'];
+let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1,wind:1};
+const CHK=['cold','isob','hl','bd','wind'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
 if(!['cold','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
@@ -304,7 +307,7 @@ async function waitBudget(n){
 }
 async function getChunk(c){
   const p=new URLSearchParams({latitude:c.map(x=>x[0]).join(','),longitude:c.map(x=>x[1]).join(','),
-    hourly:GRID_HOURLY,timezone:'Asia/Tokyo',forecast_days:'10',cell_selection:'nearest'});
+    hourly:GRID_HOURLY,timezone:'Asia/Tokyo',forecast_days:'10',cell_selection:'nearest',wind_speed_unit:'ms'});
   record(c.length);
   const r=await fetch('https://api.open-meteo.com/v1/forecast?'+p);
   let j=null;try{j=await r.json()}catch(e){}
@@ -447,6 +450,7 @@ function frame(k){
   if(P){f.Pu=upsample(P,NX,NY,UP);let lo=Infinity,hi=-Infinity;for(const v of P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(P)}
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=coldLines(f.Tu,G.st)}
+  if(D.U8&&D.V8){f.U8=fill(D.U8[k],NX,NY);f.V8=fill(D.V8[k],NX,NY)} // 上空の風（格子の点に矢印を描く）
   const R=D.R&&fill(D.R[k],NX,NY),S=D.S&&fill(D.S[k],NX,NY);
   if(R&&S){f.Ru=upsample(R,NX,NY,UP);f.Su=upsample(S,NX,NY,UP);f.R=R;f.S=S} // 補間で負になる所は pcol で0扱い
   // 積雪：海は null。塗るのは陸の形で切り抜くので、海側は隣の陸の値で埋めておく
@@ -461,7 +465,7 @@ function frameAt(k,m){
   const a=frame(k),b=frame(k+1),w=m/60;
   const lu=(x,y)=>{if(!x||!y)return x||null;const o=new Float32Array(x.a.length);for(let i=0;i<o.length;i++)o[i]=x.a[i]+(y.a[i]-x.a[i])*w;return {a:o,nx:x.nx,ny:x.ny,f:x.f}};
   const lr=(x,y)=>{if(!x||!y)return x||null;return x.map((v,i)=>v+(y[i]-v)*w)};
-  const f={P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
+  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
   if(f.Pu){let lo=Infinity,hi=-Infinity;for(const v of f.P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(f.P)}
   if(f.Tu)f.cold=coldLines(f.Tu,G.st);
@@ -493,6 +497,27 @@ function seam(ovd,k,f,jpd,jf){
   if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
   return mset(ovd.memo,key,g);
 }
+// 上空の風の矢印。格子の点に、風が吹いていく向きへ描く。長さは画面上で一定の物差し（30m/sで32px）。
+// 全国と地方で格子の間隔が違っても、同じ強さなら同じ長さに見えるように。引いて見ているときは点を間引き、間を約36px空ける
+const ARW=32/30;
+function arrows(f){
+  const px=G.st*K*COS,st=Math.max(1,Math.ceil(36/px)),m=20;
+  const segs=[];
+  for(let j=0;j<NY;j+=st)for(let i=0;i<NX;i+=st){
+    const x=X(G.w+i*G.st),y=Y(G.s+j*G.st);if(x<-m||x>W+m||y<-m||y>H+m)continue;
+    const u=f.U8[j*NX+i],v=f.V8[j*NX+i];if(u==null||v==null)continue;const sp=Math.hypot(u,v);if(sp<1)continue;
+    const L=Math.max(8,Math.min(40,sp*ARW)),dx=u/sp,dy=-v/sp,x0=x-dx*L/2,y0=y-dy*L/2,x1=x+dx*L/2,y1=y+dy*L/2,h=Math.min(7,L*0.4);
+    segs.push([x0,y0,x1,y1,x1-dx*h-dy*h*0.6,y1-dy*h+dx*h*0.6,x1-dx*h+dy*h*0.6,y1-dy*h-dx*h*0.6]);
+  }
+  const path=()=>{ctx.beginPath();for(const a of segs){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[2],a[3]);ctx.moveTo(a[4],a[5]);ctx.lineTo(a[2],a[3]);ctx.lineTo(a[6],a[7])}};
+  ctx.lineCap='round';ctx.lineJoin='round';
+  path();ctx.strokeStyle='rgb(255 255 255/.8)';ctx.lineWidth=3.6;ctx.stroke(); // 色の上でも読めるよう白で縁取る
+  path();ctx.strokeStyle='#1f2630';ctx.lineWidth=1.5;ctx.stroke();
+}
+// 風の成分から「どこから吹くか」（16方位）と強さ
+const DIR16=['北','北北東','北東','東北東','東','東南東','南東','南南東','南','南南西','南西','西南西','西','西北西','北西','北北西'];
+function wdesc(u,v){if(u==null||v==null)return '–';const sp=Math.hypot(u,v);if(sp<0.5)return '静穏';
+  const d=(Math.atan2(-u,-v)*180/Math.PI+360)%360;return `${DIR16[Math.round(d/22.5)%16]} ${Math.round(sp)}m/s`}
 // 格子の値を任意の点で読む（双線形）
 function at(a,lat,lon){
   if(!a)return null;
@@ -505,16 +530,18 @@ function at(a,lat,lon){
 let tkey=null; // 見ている時刻（"YYYY-MM-DDTHH:00"）。組ごとに時刻の並びが少し違ってもよいよう、番号でなく時刻で持つ
 let tm=0;      // tkey から何分進んだところか（0〜59）。0以外は前後の時刻からの推定
 const cur=()=>Math.max(0,times().indexOf(tkey));
-let fT=[],fR=[],fS=[],fS1=[],fD=[],fIn=false;
+let fT=[],fR=[],fS=[],fS1=[],fD=[],fW=null,fIn=false;
 // その組に積雪が1点でもあるか（モデルが積雪を出さないときは全部 null）
 const hasSD=()=>!!D&&!!D.SD&&D.SD.some(r=>r&&r.some(v=>v!=null));
 function prepF(){
-  const d=fds();fT=[];fR=[];fS=[];fS1=[];fD=[];fIn=!!d;
+  const d=fds();fT=[];fR=[];fS=[];fS1=[];fD=[];fW=null;fIn=!!d;
   if(!d)return;
   use(d);
   fT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),F.lat,F.lon));
   const g=(A,k)=>A?Math.max(0,at(fill(A[k],NX,NY),F.lat,F.lon)||0):null;
   fR=D.times.map((_,k)=>g(D.R,k));fS=D.times.map((_,k)=>g(D.S,k));
+  // 風は成分のまま持ち、読み上げるときに方位と強さにする（間の分も成分で混ぜる）
+  if(D.U8&&D.U10){const w=A=>D.times.map((_,k)=>{const a=fill(A[k],NX,NY);return a?at(a,F.lat,F.lon):null});fW={u8:w(D.U8),v8:w(D.V8),u10:w(D.U10),v10:w(D.V10)}}
   fS1=D.S1?D.times.map((_,k)=>g(D.S1,k)):fS; // 合計は1時間量で足す（3時間の重なりを足すと3倍になる）
   if(hasSD())fD=D.times.map((_,k)=>{const r=D.SD[k];return r?Math.max(0,at(r.map(v=>v==null?0:v),F.lat,F.lon)):null});
 }
@@ -670,6 +697,7 @@ function draw(){
     // 地方は2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく破線にする
     if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)stroke(lines,cvt,'rgb(30 30 30/.75)',v%20===0?2:1,v%4?[5,4]:null);
     if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
+    if(lay.wind&&f.U8&&f.V8)arrows(f);
     ctx.restore()}
   // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
@@ -733,7 +761,8 @@ function readout(){
   // 降水＝雨＋雪の水換算（mm）、降雪＝雪（cm）。どちらもその時刻までの3時間
   const r=fR.length?Math.max(0,mx(fR)||0):null,sn=fS.length?Math.max(0,mx(fS)||0):null,f1=x=>x.toFixed(1);
   const it=[[judge(v)||'–',''],['気圧',p!=null?Math.round(p)+'hPa':'–'],
-    ['3時間の降水',r==null?'–':f1(r+sn/0.7)+'mm'],['3時間の降雪',sn==null?'–':f1(sn)+'cm'],['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない']];
+    ['3時間の降水',r==null?'–':f1(r+sn/0.7)+'mm'],['3時間の降雪',sn==null?'–':f1(sn)+'cm'],['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],
+    ['上空の風',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],['地上の風',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']];
   $('nows').innerHTML=it.map(([k,x])=>`<span>${esc(k)}${x?` <b>${esc(x)}</b>`:''}</span>`).join('');
 }
 function stamp(){
