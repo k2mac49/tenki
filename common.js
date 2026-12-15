@@ -1,0 +1,127 @@
+// スキー場と地図の範囲の定義。ここが唯一の置き場所。
+//   map.html・ski-board.html … <script src="common.js"> で読む（file:// で開いても動くように fetch は使わない）
+//   tools/fetch-data.js     … require で読む
+// 座標・標高はゲレンデ中腹付近の概略値（地図からの読み取り）。違っていたらここを直せば全部に効く。
+// 名前は履歴CSVの「地点」にもなるので、変えると過去の行とつながらなくなる点に注意。
+(function (g) {
+  // ar＝拡大地図の地方（REGIONS のキー）。note は表の名前の下に出す補足
+  const RESORTS = [
+    // 北海道
+    { n: 'ニセコ', lat: 42.86, lon: 140.70, el: 700, ar: 'hk', pref: '北海道' },
+    { n: 'ルスツ', lat: 42.75, lon: 140.88, el: 600, ar: 'hk', pref: '北海道' },
+    { n: 'キロロ', lat: 43.08, lon: 140.99, el: 800, ar: 'hk', pref: '北海道' },
+    { n: '札幌国際', lat: 43.08, lon: 141.12, el: 900, ar: 'hk', pref: '北海道' },
+    { n: 'テイネ', lat: 43.11, lon: 141.20, el: 700, ar: 'hk', pref: '北海道' },
+    { n: '富良野', lat: 43.33, lon: 142.36, el: 600, ar: 'hk', pref: '北海道' },
+    { n: 'トマム', lat: 43.07, lon: 142.63, el: 900, ar: 'hk', pref: '北海道' },
+    { n: 'サホロ', lat: 43.13, lon: 142.90, el: 700, ar: 'hk', pref: '北海道' },
+    // 東北（最初の9か所は名前・座標を変えない：履歴CSVとつなぐため）
+    { n: '夏油高原', lat: 39.218, lon: 140.865, el: 900, ar: 'th', pref: '岩手' },
+    { n: '雫石', lat: 39.699, lon: 140.935, el: 800, ar: 'th', pref: '岩手' },
+    { n: '網張温泉', lat: 39.797, lon: 140.948, el: 1000, ar: 'th', pref: '岩手' },
+    { n: '八幡平', lat: 39.930, lon: 140.900, el: 800, ar: 'th', pref: '岩手' },
+    { n: '安比高原', lat: 39.990, lon: 140.970, el: 900, ar: 'th', pref: '岩手' },
+    { n: '田沢湖', lat: 39.75, lon: 140.73, el: 700, ar: 'th', pref: '秋田' },
+    { n: '八甲田', lat: 40.660, lon: 140.850, el: 1000, ar: 'th', pref: '青森' },
+    { n: '蔵王温泉', lat: 38.168, lon: 140.410, el: 1100, ar: 'th', pref: '山形' },
+    { n: '天元台', lat: 37.73, lon: 140.17, el: 1300, ar: 'th', pref: '山形' },
+    { n: 'アルツ磐梯', lat: 37.62, lon: 140.04, el: 900, ar: 'th', pref: '福島' },
+    { n: '鳥海山', lat: 39.085, lon: 140.080, el: 1400, ar: 'th', pref: '秋田・山形', note: '山' },
+    { n: '月山', lat: 38.540, lon: 140.010, el: 1400, ar: 'th', pref: '山形', note: '山（春〜夏営業）' },
+    // 関東・甲信越・北陸・東海
+    { n: '苗場', lat: 36.80, lon: 138.78, el: 1100, ar: 'kc', pref: '新潟' },
+    { n: 'かぐら', lat: 36.84, lon: 138.76, el: 1400, ar: 'kc', pref: '新潟' },
+    { n: 'GALA湯沢', lat: 36.93, lon: 138.81, el: 900, ar: 'kc', pref: '新潟' },
+    { n: '石打丸山', lat: 36.95, lon: 138.82, el: 600, ar: 'kc', pref: '新潟' },
+    { n: '妙高赤倉', lat: 36.89, lon: 138.17, el: 1000, ar: 'kc', pref: '新潟' },
+    { n: '野沢温泉', lat: 36.92, lon: 138.46, el: 1000, ar: 'kc', pref: '長野' },
+    { n: '志賀高原', lat: 36.71, lon: 138.50, el: 1700, ar: 'kc', pref: '長野' },
+    { n: '竜王', lat: 36.79, lon: 138.45, el: 1300, ar: 'kc', pref: '長野' },
+    { n: '白馬八方尾根', lat: 36.70, lon: 137.80, el: 1200, ar: 'kc', pref: '長野' },
+    { n: '白馬五竜', lat: 36.67, lon: 137.81, el: 1100, ar: 'kc', pref: '長野' },
+    { n: '栂池高原', lat: 36.77, lon: 137.82, el: 1200, ar: 'kc', pref: '長野' },
+    { n: '戸隠', lat: 36.74, lon: 138.06, el: 1200, ar: 'kc', pref: '長野' },
+    { n: '菅平高原', lat: 36.54, lon: 138.33, el: 1500, ar: 'kc', pref: '長野' },
+    { n: '車山高原', lat: 36.10, lon: 138.19, el: 1700, ar: 'kc', pref: '長野' },
+    { n: '富士見パノラマ', lat: 35.89, lon: 138.24, el: 1300, ar: 'kc', pref: '長野' },
+    { n: '丸沼高原', lat: 36.82, lon: 139.32, el: 1600, ar: 'kc', pref: '群馬' },
+    { n: '尾瀬岩鞍', lat: 36.81, lon: 139.20, el: 1300, ar: 'kc', pref: '群馬' },
+    { n: 'ハンターマウンテン塩原', lat: 36.95, lon: 139.80, el: 1300, ar: 'kc', pref: '栃木' },
+    { n: '立山山麓', lat: 36.58, lon: 137.38, el: 700, ar: 'kc', pref: '富山' },
+    { n: 'スキージャム勝山', lat: 36.06, lon: 136.58, el: 900, ar: 'kc', pref: '福井' },
+    { n: '高鷲スノーパーク', lat: 35.98, lon: 136.93, el: 1200, ar: 'kc', pref: '岐阜' },
+    { n: 'ほおのき平', lat: 36.20, lon: 137.43, el: 1300, ar: 'kc', pref: '岐阜' },
+    // 近畿・中国・四国
+    { n: '奥伊吹', lat: 35.48, lon: 136.40, el: 900, ar: 'ks', pref: '滋賀' },
+    { n: 'びわ湖バレイ', lat: 35.27, lon: 135.92, el: 1000, ar: 'ks', pref: '滋賀' },
+    { n: 'ハチ高原', lat: 35.40, lon: 134.52, el: 900, ar: 'ks', pref: '兵庫' },
+    { n: '大山', lat: 35.36, lon: 133.53, el: 900, ar: 'ks', pref: '鳥取' },
+    { n: '恐羅漢', lat: 34.60, lon: 132.06, el: 1100, ar: 'ks', pref: '広島' },
+    { n: '石鎚', lat: 33.77, lon: 133.13, el: 1300, ar: 'ks', pref: '愛媛' },
+    // 九州
+    { n: '九重森林公園', lat: 33.09, lon: 131.25, el: 1100, ar: 'ky', pref: '大分' },
+    { n: '五ヶ瀬ハイランド', lat: 32.65, lon: 131.17, el: 1500, ar: 'ky', pref: '宮崎' },
+  ];
+
+  // 地図の範囲。st＝格子の間隔（度）、up＝描画前に何倍に補間するか、pst＝等圧線の間隔、lab＝気圧の数字を付ける間隔、
+  // names＝スキー場の名前を出すか。地点数（＝Open-Meteo の回数）は (東西/st+1)×(南北/st+1)。
+  // 全国は沖縄（与那国〜大東諸島）まで入れる。拡大は0.4°（沖縄だけ海が広いので0.5°）
+  const REGIONS = {
+    jp: { name: '全国', w: 122, e: 149, s: 24, n: 46, st: 1, up: 4, pst: 4, lab: 8, names: false },
+    hk: { name: '北海道', w: 139.4, e: 146.2, s: 41.2, n: 45.6, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
+    th: { name: '東北', w: 137, e: 143.4, s: 37, n: 41.8, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
+    kc: { name: '関東・中部', w: 135.6, e: 141.2, s: 34.6, n: 38.6, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
+    ks: { name: '近畿・中国・四国', w: 131.6, e: 137.2, s: 32.4, n: 36.4, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
+    ky: { name: '九州', w: 128.8, e: 132.4, s: 30.0, n: 34.8, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
+    ok: { name: '沖縄', w: 122.5, e: 131.5, s: 23.5, n: 28.5, st: 0.5, up: 2, pst: 2, lab: 4, names: true },
+  };
+
+  // はじめて開いたときの表示（以前の9か所と、岩手の真ん中の雫石）
+  const FAV0 = ['夏油高原', '雫石', '網張温泉', '八幡平', '安比高原', '蔵王温泉', '八甲田', '鳥海山', '月山'];
+  const FOCUS0 = '雫石';
+  const FAVK = 'tenki_fav', FOCK = 'tenki_focus';
+
+  // 格子の点の並び（南から北へ、西から東へ）。0.4°刻みは小数の誤差が出るので丸める
+  const rd = v => Math.round(v * 1000) / 1000;
+  function gridOf(G) {
+    const nx = Math.round((G.e - G.w) / G.st) + 1, ny = Math.round((G.n - G.s) / G.st) + 1, pts = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push([rd(G.s + j * G.st), rd(G.w + i * G.st)]);
+    return { nx, ny, pts };
+  }
+  // データ形式の印。末尾の p1＝降水入り。ページと取得スクリプトで同じものを使い、違えば取り直す
+  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p1`;
+
+  // 降水は「その時刻までの1時間」の量なので、3時間ぶん（i-2〜i）を足す。
+  // 雨＝降水−雪の水換算（雪1cm≒水0.7mm。Open-Meteo の換算に合わせる）
+  const r1 = v => (v == null ? null : Math.round(v * 10) / 10);
+  function pack(locs, G) {
+    const time = locs[0].hourly.time, idx = [];
+    time.forEach((t, i) => { if (+t.slice(11, 13) % 3 === 0) idx.push(i); });
+    const sum3 = (a, i) => { let v = 0, n = 0; for (let k = Math.max(0, i - 2); k <= i; k++) if (a && a[k] != null) { v += a[k]; n++; } return n ? v : null; };
+    const rs = locs.map(l => idx.map(i => { const pr = sum3(l.hourly.precipitation, i), sn = sum3(l.hourly.snowfall, i);
+      return pr == null ? [null, null] : [r1(Math.max(0, pr - (sn || 0) / 0.7)), r1(sn || 0)]; }));
+    return {
+      at: Date.now(), key: gkey(G), times: idx.map(i => time[i]),
+      P: idx.map(i => locs.map(l => r1(l.hourly.pressure_msl[i]))),
+      T: idx.map(i => locs.map(l => r1(l.hourly.temperature_850hPa[i]))),
+      R: idx.map((_, k) => rs.map(x => x[k][0])),
+      S: idx.map((_, k) => rs.map(x => x[k][1])),
+    };
+  }
+  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall';
+  const SKI_DAILY = 'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max';
+
+  // 端末に保存した ☆ と ◎。知らない名前（一覧から外したもの）は捨てる
+  function loadPick() {
+    const names = new Set(RESORTS.map(r => r.n));
+    let fav = FAV0, focus = FOCUS0;
+    try { const a = JSON.parse(localStorage.getItem(FAVK) || 'null'); if (Array.isArray(a)) fav = a.filter(n => names.has(n)); } catch (e) { }
+    try { const f = localStorage.getItem(FOCK); if (f && names.has(f)) focus = f; } catch (e) { }
+    return { fav, focus };
+  }
+  function savePick(p) { try { localStorage.setItem(FAVK, JSON.stringify(p.fav)); localStorage.setItem(FOCK, p.focus); } catch (e) { } }
+  const AREAS = Object.entries(REGIONS).filter(([k]) => RESORTS.some(r => r.ar === k)).map(([k, v]) => [k, v.name]);
+
+  const api = { RESORTS, REGIONS, AREAS, FAV0, FOCUS0, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, loadPick, savePick };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(g, api);
+})(this);
