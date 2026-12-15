@@ -118,7 +118,8 @@ details{margin-top:28px}
   <li>毎朝、50か所の予報の要約を data/history/ に月ごとのCSVで貯めている（昨日〜9日先。Excelでそのまま開ける）。</li>
   <li>座標と標高はゲレンデ中腹付近の概略値。common.js の RESORTS を書き換えれば地点を足したり外したりできる（地図・記録にも効く）。</li>
   <li>格子の幅は数km〜十数kmあるため、山の降雪は実際より少なく出やすい。絶対量より「どの日に寄るか」を見る用途向け。</li>
-  <li>過去7日・直近30日合計はモデルの再計算値で、積雪深の実測ではない。</li>
+  <li>過去7日・30日で降った量はモデルの再計算値で、実測ではない。降った量の合計は、解けた・雨で消えた・沈んだ分を引いていない。
+    また Open-Meteo は水1mmを雪0.7cmで換算するので、軽い雪（実際は水1mmで1〜2cm）ほど新雪の深さが少なめに出る。</li>
   <li>「積雪」はモデルが計算した地面の雪の深さ（その日の最大）。日本付近で優先される気象庁モデルは積雪を出さないため、空なら別のモデル（ECMWF→GFS→ICON の順）から取る。
     どのモデルかは上の取得時刻の横に出す。格子が粗く山では少なめに出やすいので、増減の傾向を見る用途。</li>
   <li>鳥海山・月山は斜面中腹（標高1400m想定）の概略点。月山スキー場は冬季閉鎖で春〜夏営業のため、雪の「貯金」を見る用途。</li>
@@ -281,11 +282,13 @@ function render(){
 const SNOWC='var(--snow)',RAINC='194 122 0',SDC='70 60 190';
 const dot=(v,lim)=>v==null?'–':v<lim?'·':r0(v);
 const MODES={
-  snow:{title:'日別の降雪量（cm）と最高／最低気温',col2:'直近30日<br>合計',
-    v2:x=>x.sum30==null?'<span class="t">（30日分なし）</span>':`<span class="s">${r0(x.sum30)}</span><span class="t">cm</span>`,
+  // 2列目は「今の積雪」と「30日間に降った量」を並べる。降った量の合計は解けた分も引いていないので、
+  // それだけだと「今これだけ積もっている」と読まれてしまう（2026-12-15 に指摘）。今の地面の雪と、最近よく降ったかを両方見せる
+  snow:{title:'日別の降雪量（cm）と最高／最低気温',col2:'今の積雪<br><span class="pf">30日降雪</span>',
+    v2:x=>`<span class="s">${x.sdNow==null?'–':r0(x.sdNow)+'<small>cm</small>'}</span><span class="t">${x.sum30==null?'30日分なし':'降 '+r0(x.sum30)+'cm'}</span>`,
     cell:d=>[dot(d.snow,.5),Math.min(1,d.snow/30),SNOWC],
     leg:'<span class="sw" style="background:rgb(30 105 225/.15)"></span>少し <span class="sw" style="background:rgb(30 105 225/.5)"></span>10cm台 <span class="sw" style="background:rgb(30 105 225/1)"></span>30cm以上',
-    leg2:'直近30日合計＝昨日までの30日間のモデル降雪量の和（積雪深ではない）'},
+    leg2:'今の積雪＝今日の地面の雪の深さ（モデル）。降＝昨日までの30日間に降った量の合計（解けた・沈んだ分を引いていないので、積雪とは別物。比べる目安）'},
   pcp:{title:'日別の降水量（mm・雪も水に直した量）と最高／最低気温',col2:'直近30日<br>合計',
     v2:x=>x.pr30==null?'<span class="t">（30日分なし）</span>':`<span class="s">${r0(x.pr30)}</span><span class="t">mm</span>`,
     cell:d=>[dot(d.pr,.5),Math.min(1,d.pr/30),d.snow>0&&d.snow/0.7>=d.pr*.5?SNOWC:RAINC],
