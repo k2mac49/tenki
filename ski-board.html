@@ -55,6 +55,7 @@ details{margin-top:28px}
 #pick summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
 #plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:8px}
 #plist h3{font-size:14px;margin:0 0 4px}
+#plist h4{font-size:12px;color:var(--sub);margin:8px 0 2px;font-weight:600}
 #plist label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #plist input{width:20px;height:20px;accent-color:rgb(var(--snow));flex:none}
 #plist .r{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
@@ -147,11 +148,13 @@ let mode=(()=>{try{const m=localStorage.getItem(MKEY);return ['snow','pcp','sd']
 const byName=n=>RESORTS.find(r=>r.n===n);
 const favs=()=>RESORTS.filter(r=>pick.fav.includes(r.n));
 
-function url(list){
+// loc＝ローカルのスキー場。標高を持たない（Open-Meteo が地形データの標高を使う）ので別に問い合わせ、過去は7日分だけ取る
+function url(list,loc){
   const p=new URLSearchParams({
-    latitude:list.map(s=>s.lat).join(','),longitude:list.map(s=>s.lon).join(','),elevation:list.map(s=>s.el).join(','),
-    daily:SKI_DAILY,hourly:SKI_HOURLY,timezone:'Asia/Tokyo',past_days:'30',forecast_days:'10',wind_speed_unit:'ms'
+    latitude:list.map(s=>s.lat).join(','),longitude:list.map(s=>s.lon).join(','),
+    daily:SKI_DAILY,hourly:SKI_HOURLY,timezone:'Asia/Tokyo',past_days:loc?'7':'30',forecast_days:'10',wind_speed_unit:'ms'
   });
+  if(!loc)p.set('elevation',list.map(s=>s.el).join(','));
   return 'https://api.open-meteo.com/v1/forecast?'+p;
 }
 
@@ -165,7 +168,7 @@ async function load(){
       const r=await fetch('data/ski.json',{cache:'no-cache'});
       if(r.ok){const s=await r.json();
         const same=s&&Array.isArray(s.names)&&JSON.stringify(s.names)===JSON.stringify(RESORTS.map(x=>x.n))&&JSON.stringify(s.spots)===JSON.stringify(RESORTS.map(x=>[x.lat,x.lon,x.el]));
-        if(same&&Date.now()-s.at<7*3600e3){ALL=new Map(s.names.map((n,i)=>[n,s.raw[i]]));src='site';at=s.at;sdModel=s.sdModel}}
+        if(same&&Date.now()-s.at<7*3600e3){ALL=new Map(s.names.map((n,i)=>[n,s.raw[i]]).filter(x=>x[1])); /* 取れなかったローカルは null */src='site';at=s.at;sdModel=s.sdModel}}
     }catch(e){} // file:// で開いたときなど
     if(!ALL)await direct();
     render();
@@ -176,13 +179,15 @@ async function load(){
 }
 // この端末から直接取る：☆と◎の分だけ（50か所全部だと1回で150回ぶん使うため）
 async function direct(){
-  const need=[...new Set([...favs(),F])];
-  const res=await fetch(url(need));
-  if(!res.ok)throw new Error('HTTP '+res.status);
-  let j=await res.json();if(!Array.isArray(j))j=[j];
-  ALL=new Map(need.map((s,i)=>[s.n,j[i]]));src='direct';at=Date.now();
+  const need=[...new Set([...favs(),F])],j=[];
+  for(const loc of [0,1]){const L=need.filter(s=>!!s.loc===!!loc);if(!L.length)continue;
+    const res=await fetch(url(L,loc));
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    let a=await res.json();if(!Array.isArray(a))a=[a];
+    L.forEach((s,i)=>j.push([s.n,a[i]]))}
+  ALL=new Map(j);src='direct';at=Date.now();
   // 直接取るのは自動選択だけ（別モデルの頼み直しは回数を食うので Actions 側に任せる）
-  sdModel=j.some(x=>(x.hourly.snow_depth||[]).some(v=>v!=null))?'best_match':null;
+  sdModel=j.some(([,x])=>(x.hourly.snow_depth||[]).some(v=>v!=null))?'best_match':null;
 }
 function stampText(){
   const t=new Date(at);
@@ -210,10 +215,12 @@ function prep(d,s){
   const d7=new Date(today+'T00:00:00');d7.setDate(d7.getDate()-7);
   const from=`${d7.getFullYear()}-${pad(d7.getMonth()+1)}-${pad(d7.getDate())}`;
   const days=all.filter(x=>x.t>=from);
-  const sum30=all.filter(x=>x.t<today).reduce((a,x)=>a+x.snow,0);
-  const pr30=all.filter(x=>x.t<today).reduce((a,x)=>a+x.pr,0);
+  // 過去が30日そろっていないとき（ローカルは7日分だけ）は合計を出さない。少ない日数の和を30日分に見せないため
+  const past=all.filter(x=>x.t<today),full=past.length>=28;
+  const sum30=full?past.reduce((a,x)=>a+x.snow,0):null;
+  const pr30=full?past.reduce((a,x)=>a+x.pr,0):null;
   const sdNow=(all.find(x=>x.t===today)||{}).sd??null;
-  return {s,days,sum30,pr30,sdNow,hours:H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]})).filter(h=>h.t>=from)};
+  return {s,elev:d.elev??(d.elevation!=null?Math.round(d.elevation):null),days,sum30,pr30,sdNow,hours:H.time.map((t,i)=>({t,v:H.temperature_850hPa[i]})).filter(h=>h.t>=from)};
 }
 
 function head(t){
@@ -275,12 +282,12 @@ const SNOWC='var(--snow)',RAINC='194 122 0',SDC='70 60 190';
 const dot=(v,lim)=>v==null?'–':v<lim?'·':r0(v);
 const MODES={
   snow:{title:'日別の降雪量（cm）と最高／最低気温',col2:'直近30日<br>合計',
-    v2:x=>`<span class="s">${r0(x.sum30)}</span><span class="t">cm</span>`,
+    v2:x=>x.sum30==null?'<span class="t">（30日分なし）</span>':`<span class="s">${r0(x.sum30)}</span><span class="t">cm</span>`,
     cell:d=>[dot(d.snow,.5),Math.min(1,d.snow/30),SNOWC],
     leg:'<span class="sw" style="background:rgb(30 105 225/.15)"></span>少し <span class="sw" style="background:rgb(30 105 225/.5)"></span>10cm台 <span class="sw" style="background:rgb(30 105 225/1)"></span>30cm以上',
     leg2:'直近30日合計＝昨日までの30日間のモデル降雪量の和（積雪深ではない）'},
   pcp:{title:'日別の降水量（mm・雪も水に直した量）と最高／最低気温',col2:'直近30日<br>合計',
-    v2:x=>`<span class="s">${r0(x.pr30)}</span><span class="t">mm</span>`,
+    v2:x=>x.pr30==null?'<span class="t">（30日分なし）</span>':`<span class="s">${r0(x.pr30)}</span><span class="t">mm</span>`,
     cell:d=>[dot(d.pr,.5),Math.min(1,d.pr/30),d.snow>0&&d.snow/0.7>=d.pr*.5?SNOWC:RAINC],
     leg:'<span class="sw" style="background:rgb(194 122 0/.6)"></span>主に雨 <span class="sw" style="background:rgb(30 105 225/.6)"></span>主に雪（濃いほど多い・30mmで最も濃い）',
     leg2:'降水＝雨と雪の合計を水の量で（水1mm≒雪0.7cm）。直近30日合計は昨日までの30日間'},
@@ -294,7 +301,7 @@ $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 function detail(){
   const x=data.find(d=>d.s===sel)||fd;
   if(!x){$('detail').innerHTML='';return}
-  $('dtitle').textContent=`詳細：${x.s.n}（${x.s.pref}・標高${x.s.el}m想定）`;
+  $('dtitle').textContent=`詳細：${x.s.n}（${x.s.pref}・${x.s.el?`標高${x.s.el}m想定`:`ローカル・標高 約${x.elev??'–'}m（地形データ・麓付近）`}）`;
   $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>天気</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th><th>積雪cm</th></tr></thead><tbody>${
     x.days.map(d=>`<tr style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td style="text-align:left">${d.wx[0]?`<span class="w">${d.wx[0]}</span>${d.wx[1]}`:'–'}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td><td>${d.sd==null?'–':d.sd}</td></tr>`).join('')
   }</tbody></table>`;
@@ -332,8 +339,11 @@ const ro=new ResizeObserver(drawChart);ro.observe(svg);
 
 // ---------- ゲレンデを選ぶ ----------
 function pickUI(){
-  $('plist').innerHTML=AREAS.map(([k,name])=>`<div><h3>${esc(name)}</h3>${RESORTS.filter(r=>r.ar===k).map(r=>{const n=esc(r.n);
-    return `<div class="r"><label><input type="checkbox" data-f="${n}"${pick.fav.includes(r.n)?' checked':''}>☆ ${n} <span class="pf">${esc(r.pref)}</span></label><label title="注目"><input type="radio" name="focus" data-c="${n}"${pick.focus===r.n?' checked':''}>◎</label></div>`}).join('')}</div>`).join('');
+  // 地方ごとに、主要→ローカルの順（ローカルは小さい見出しで分ける）
+  const row=r=>{const n=esc(r.n);
+    return `<div class="r"><label><input type="checkbox" data-f="${n}"${pick.fav.includes(r.n)?' checked':''}>☆ ${n} <span class="pf">${esc(r.pref)}</span></label><label title="注目"><input type="radio" name="focus" data-c="${n}"${pick.focus===r.n?' checked':''}>◎</label></div>`};
+  $('plist').innerHTML=AREAS.map(([k,name])=>{const a=RESORTS.filter(r=>r.ar===k),L=a.filter(r=>r.loc);
+    return `<div><h3>${esc(name)}</h3>${a.filter(r=>!r.loc).map(row).join('')}${L.length?`<h4>ローカル</h4>${L.map(row).join('')}`:''}</div>`}).join('');
 }
 function changed(){savePick(pick);if(ALL)render()}
 $('plist').addEventListener('change',e=>{

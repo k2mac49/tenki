@@ -157,7 +157,7 @@ details{margin-top:28px}
       <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
       <span><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線 全国4hPa・地方2hPaごと（20hPaごとに太線、4の倍数でない線は破線）</span>
       <span><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方の境目　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
-      <span>●＝スキー場（全国50か所）、赤い輪＝注目のゲレンデ。寄ると名前も出す（重なる所は省く）</span>
+      <span>●＝スキー場（主要50か所）、小さい●＝ローカルのスキー場（72か所。寄ったときだけ）、赤い輪＝注目のゲレンデ。寄ると名前も出す（重なる所は省く）</span>
     </div>
   </div>
 </div>
@@ -356,7 +356,7 @@ async function loadSST(){
 }
 async function loadSki(){
   try{const r=await fetch('data/ski.json',{cache:'no-cache'});if(!r.ok)return;const s=await r.json();
-    if(s&&Array.isArray(s.names)&&JSON.stringify(s.names)===JSON.stringify(RESORTS.map(x=>x.n)))SKI=s;
+    if(s&&Array.isArray(s.names)&&JSON.stringify(s.names)===JSON.stringify(RESORTS.map(x=>x.n))){SKI=s;if(cardS)openCard(cardS)}
   }catch(e){}
 }
 
@@ -644,16 +644,19 @@ function draw(){
   readout();stamp();markSel();
 }
 // スキー場の点。注目は赤い輪で先に場所を取る。寄って見ているときは名前も出す（右・左・上・下の順に空きを探す）
+// ローカル（loc）は寄ったとき（横幅12°以下＝地方の地図くらい）だけ、少し小さい点で出す。名前は主要より後に置く（重なれば省く）
 let shown=[];
+const LOCSPAN=12;
 function spots(boxes,label){
-  const m=12,list=RESORTS.filter(s=>{const x=X(s.lon),y=Y(s.lat);return x>-m&&x<W+m&&y>-m&&y<H+m}).sort((a,b)=>(b===F)-(a===F));
+  const m=12,rank=s=>s===F?0:s.loc?2:1;
+  const list=RESORTS.filter(s=>{if(s.loc&&V.span>LOCSPAN&&s!==F)return false;const x=X(s.lon),y=Y(s.lat);return x>-m&&x<W+m&&y>-m&&y<H+m}).sort((a,b)=>rank(a)-rank(b));
   shown=list;
-  for(const s of list){const x=X(s.lon),y=Y(s.lat),me=s===F;
-    ctx.beginPath();ctx.arc(x,y,me?6:4,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=me?3:1.5;ctx.strokeStyle=me?'#e8251a':'#111';ctx.stroke();
-    boxes.push([x-6,y-6,x+6,y+6])}
-  for(const s of list){if(V.span>10&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:12;
+  for(const s of [...list].reverse()){const x=X(s.lon),y=Y(s.lat),me=s===F,r=me?6:s.loc?3.2:4;  // 注目と主要が上に来るよう、逆順に描く
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=me?3:s.loc?1.2:1.5;ctx.strokeStyle=me?'#e8251a':s.loc?'#444':'#111';ctx.stroke()}
+  for(const s of list)boxes.push([X(s.lon)-5,Y(s.lat)-5,X(s.lon)+5,Y(s.lat)+5]);
+  for(const s of list){if(V.span>10&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:s.loc?11:12;
     ctx.font=`700 ${sz}px "Hiragino Sans","Noto Sans JP",sans-serif`;const w=ctx.measureText(s.n).width;
-    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?'#c41a10':'#111',sz))break}
+    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?'#c41a10':s.loc?'#333':'#111',sz))break}
 }
 function readout(){
   const d=fds();
@@ -679,7 +682,7 @@ let cardS=null;
 function closeCard(){if(cardS){cardS=null;$('card').hidden=true}}
 function openCard(s){
   cardS=s;const c=$('card');
-  const i=SKI?SKI.names.indexOf(s.n):-1,Dd=i>=0?SKI.raw[i].daily:null;
+  const i=SKI?SKI.names.indexOf(s.n):-1,R=i>=0?SKI.raw[i]:null,Dd=R?R.daily:null; // 取れなかったローカルは null
   let body='';
   if(Dd){
     // 地図で見ている日から5日分。過去の日は薄く
@@ -690,7 +693,7 @@ function openCard(s){
         return `<tr${t<td?' class="past"':''}${t===day?' class="on"':''}><td>${md(t)}</td><td title="${tx}"><span class="ic">${ic||'–'}</span>${tx?`<span class="wt">${tx}</span>`:''}</td><td>${fmt(Dd.temperature_2m_max[k])}/${fmt(Dd.temperature_2m_min[k])}℃</td><td>${Dd.snowfall_sum[k]==null?'–':Math.round(Dd.snowfall_sum[k])+'cm'}</td><td>${Dd.sdmax&&Dd.sdmax[k]!=null?Dd.sdmax[k]+'cm':'–'}</td></tr>`}).join('')
     }</tbody></table>`;
   }else body='<p class="sub">日ごとの天気は自動取得のデータが無いと出せない。降雪ボードで見る。</p>';
-  c.innerHTML=`<div class="ch"><b>${esc(s.n)}</b><span class="sub">${esc(s.pref)}・標高${s.el}m想定${s.note?'・'+esc(s.note):''}</span><button class="x" aria-label="閉じる">×</button></div>${body}
+  c.innerHTML=`<div class="ch"><b>${esc(s.n)}</b><span class="sub">${esc(s.pref)}・${s.el?`標高${s.el}m想定`:`ローカル・標高 約${R&&R.elev!=null?R.elev:'–'}m（麓付近）`}${s.note?'・'+esc(s.note):''}</span><button class="x" aria-label="閉じる">×</button></div>${body}
     <div class="cb">${s===F?'<span class="sub">◎ 注目中</span>':'<button class="mk">◎ 注目にする</button>'}<a class="btn" href="ski-board.html">降雪ボードへ</a></div>`;
   c.hidden=false;
   // 点の右下に出す。はみ出すなら反対側へ

@@ -7,9 +7,10 @@
 // 出力：ski.json（降雪ボード・50か所）、map-<地域>.json（地図・7枚）、sst.json（海水温・全国の格子・1日1回）
 // 履歴：履歴の置き場/YYYY-MM.csv に、1日1回（日本時間5時以降の最初の実行）50か所の予報の要約を足す
 //
-// 回数の配分（1回の実行）：スキー場 約150回（40日分は3回ぶんに数えられる）＋地図 1,750回。
+// 回数の配分（1回の実行）：スキー場 主要50か所 約150回（40日分は3回ぶんに数えられる）＋地図 1,750回。
+// ローカル72か所（17日分＝2回ぶん、約150回）は地図と同じく約6時間ごと。
 // 3時間ごとに全部取ると1日1万回を超えるので、地図は公開中のものが5.5時間より新しければ使い回す
-// （＝地図は約6時間ごと、スキー場は3時間ごと。1日あわせて約8,200回）。
+// （＝地図は約6時間ごと、主要スキー場は3時間ごと。1日あわせて約8,800回、海水温を足して約9,450回）。
 // 海水温は別の窓口（Marine API）で、全国の格子644点を1日1回（約20時間ごと）。ゆっくりしか変わらないため。
 //
 // 環境変数 OM_BASE で問い合わせ先を、PREV_BASE で公開中のファイルの置き場を差し替えられる（試験用）
@@ -107,13 +108,35 @@ const SD_MODELS = ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless'];
 const filled = locs => { let n = 0, all = 0; for (const l of locs) for (const v of l.hourly.snow_depth || []) { all++; if (v != null) n++; } return all ? n / all : 0; };
 
 // last＝公開中の ski.json（前回うまくいったモデルを先に試し、全部だめだったなら24時間は試さない）
+// 主要50か所（毎回・過去30日）とローカル（loc: 1。約6時間ごと・過去7日）に分けて取る。
+// ローカルまで主要と同じ取り方にすると1日の回数が1万回を超えるため（過去30日は1地点3回ぶん、7日なら2回ぶん）
+const MAJ = RESORTS.filter(s => !s.loc), LOC = RESORTS.filter(s => s.loc);
+const LOC_REUSE = 5.5 * 3600e3;
+
+// 1地点ぶんを配る形に軽くする：
+//   日別に「850hPaの1日の最低」と「積雪の1日の最大（cm）」を足し、1時間ごとはグラフに使う過去7日以降を3時間ごとに間引く
+//   （そのままだと1MBを超える）。elev＝Open-Meteo が使った標高（ローカルは地形データの値）
+function compact(d, from) {
+  const H = d.hourly, mn = {}, sd = {};
+  H.time.forEach((t, k) => { const v = H.temperature_850hPa[k], day = t.slice(0, 10); if (v != null && (mn[day] == null || v < mn[day])) mn[day] = v; });
+  // 積雪：別モデルで頼み直した場合は時刻の並びも別に持つ（sdtime）。値の無いモデルなら null のまま
+  const st = H.sdtime || H.time;
+  if (H.snow_depth) st.forEach((t, k) => { const v = H.snow_depth[k], day = t.slice(0, 10); if (v != null && (sd[day] == null || v > sd[day])) sd[day] = v; });
+  const keep = H.time.map((t, k) => k).filter(k => H.time[k] >= from && +H.time[k].slice(11, 13) % 3 === 0);
+  const daily = {};
+  for (const k of Object.keys(d.daily)) daily[k] = k === 'time' ? d.daily.time : d.daily[k].map(r1);
+  daily.t850min = d.daily.time.map(day => r1(mn[day]));
+  daily.sdmax = d.daily.time.map(day => (sd[day] == null ? null : Math.round(sd[day] * 100)));
+  return { elev: d.elevation == null ? null : Math.round(d.elevation), daily, hourly: { time: keep.map(k => H.time[k]), temperature_850hPa: keep.map(k => r1(H.temperature_850hPa[k])) } };
+}
+
 async function ski(last) {
   const base = {
-    latitude: RESORTS.map(s => s.lat).join(','), longitude: RESORTS.map(s => s.lon).join(','), elevation: RESORTS.map(s => s.el).join(','),
+    latitude: MAJ.map(s => s.lat).join(','), longitude: MAJ.map(s => s.lon).join(','), elevation: MAJ.map(s => s.el).join(','),
     timezone: 'Asia/Tokyo', past_days: '30', forecast_days: '10', wind_speed_unit: 'ms',
   };
   // 降雪ボードと同じ問い合わせ（直近30日合計のため past_days=30）
-  const raw = await om({ ...base, daily: SKI_DAILY, hourly: SKI_HOURLY }, RESORTS.length * 3);
+  const raw = await om({ ...base, daily: SKI_DAILY, hourly: SKI_HOURLY }, MAJ.length * 3);
   let sdModel = 'best_match';
   const f0 = filled(raw);
   log(`  積雪深（自動選択）：値のある割合 ${Math.round(f0 * 100)}%`);
@@ -125,34 +148,45 @@ async function ski(last) {
     if (last && last.sdModel === null && tried) log('  積雪深：前回どのモデルも空だったので、24時間は頼み直さない');
     else for (const m of order) {
       try {
-        const alt = await om({ ...base, past_days: '3', hourly: 'snow_depth', models: m }, RESORTS.length);
+        const alt = await om({ ...base, past_days: '3', hourly: 'snow_depth', models: m }, MAJ.length);
         const f = filled(alt);
         log(`  積雪深（${m}）：値のある割合 ${Math.round(f * 100)}%`);
         if (f >= 0.5) { alt.forEach((a, i) => { raw[i].hourly.snow_depth = a.hourly.snow_depth; raw[i].hourly.sdtime = a.hourly.time; }); sdModel = m; break; }
       } catch (e) { log(`  積雪深（${m}）：取れなかった（${e.message}）`); }
     }
+    if (!sdModel) raw.forEach(d => { delete d.hourly.snow_depth; });
   }
-  // 50か所の1時間ごと×40日をそのまま配ると1MBを超えるので軽くする：
-  //   日別に「850hPaの1日の最低」を先に計算して足し、1時間ごとはグラフに使う過去7日以降を3時間ごとに間引く
   const d7 = new Date(jstNow()); d7.setUTCDate(d7.getUTCDate() - 7);
   const from = ymd(d7);
-  const out = raw.map(d => {
-    const H = d.hourly, mn = {}, sd = {};
-    H.time.forEach((t, k) => { const v = H.temperature_850hPa[k], day = t.slice(0, 10); if (v != null && (mn[day] == null || v < mn[day])) mn[day] = v; });
-    // 積雪：1日の最大（m→cm）。別モデルで頼み直した場合は時刻の並びも別に持つ
-    const st = H.sdtime || H.time;
-    if (sdModel) st.forEach((t, k) => { const v = H.snow_depth[k], day = t.slice(0, 10); if (v != null && (sd[day] == null || v > sd[day])) sd[day] = v; });
-    const keep = H.time.map((t, k) => k).filter(k => H.time[k] >= from && +H.time[k].slice(11, 13) % 3 === 0);
-    const daily = {};
-    for (const k of Object.keys(d.daily)) daily[k] = k === 'time' ? d.daily.time : d.daily[k].map(r1);
-    daily.t850min = d.daily.time.map(day => r1(mn[day]));
-    daily.sdmax = d.daily.time.map(day => (sd[day] == null ? null : Math.round(sd[day] * 100)));
-    return { daily, hourly: { time: keep.map(k => H.time[k]), temperature_850hPa: keep.map(k => r1(H.temperature_850hPa[k])) } };
-  });
+  const byName = new Map(MAJ.map((s, i) => [s.n, compact(raw[i], from)]));
+
+  // ローカル：公開中のものが新しければ使い回す。取れなかったら公開中のものを引き継ぐ（それも無ければ空＝ページは「データなし」）
+  let locAt = null;
+  const lastOf = n => { if (!last || !Array.isArray(last.names)) return null; const i = last.names.indexOf(n); return i >= 0 ? last.raw[i] : null; };
+  const fresh = last && last.locAt && Date.now() - last.locAt < LOC_REUSE && LOC.every(s => lastOf(s.n));
+  if (fresh) { locAt = last.locAt; LOC.forEach(s => byName.set(s.n, lastOf(s.n))); log(`  ローカル${LOC.length}か所：公開中のもの（${Math.round((Date.now() - last.locAt) / 60e3)}分前）を使い回す`); }
+  else {
+    try {
+      // 標高は渡さない（Open-Meteo がその地点の地形データの標高を使う）。積雪深は自動選択のまま
+      const lr = [];
+      for (let k = 0; k < LOC.length; k += 90) {
+        const c = LOC.slice(k, k + 90);
+        lr.push(...await om({ latitude: c.map(s => s.lat).join(','), longitude: c.map(s => s.lon).join(','),
+          timezone: 'Asia/Tokyo', past_days: '7', forecast_days: '10', wind_speed_unit: 'ms', daily: SKI_DAILY, hourly: SKI_HOURLY }, c.length * 2));
+      }
+      LOC.forEach((s, i) => byName.set(s.n, compact(lr[i], from)));
+      locAt = Date.now();
+      log(`  ローカル${LOC.length}か所を取得`);
+    } catch (e) {
+      log(`  ローカルが取れなかった（${e.message}）。公開中のものを引き継ぐ`);
+      locAt = last && last.locAt || null;
+      LOC.forEach(s => byName.set(s.n, lastOf(s.n)));
+    }
+  }
   // names と spots はページ側で一覧（common.js）と同じか確かめるため
   // sdTried：どのモデルも空だった時刻（次回以降の頼み直しを控えるため）
   const sdTried = sdModel ? null : (last && last.sdModel === null && last.sdTried && Date.now() - last.sdTried < 24 * 3600e3 ? last.sdTried : Date.now());
-  return { at: Date.now(), sdModel, sdTried, names: RESORTS.map(s => s.n), spots: RESORTS.map(s => [s.lat, s.lon, s.el]), raw: out };
+  return { at: Date.now(), locAt, sdModel, sdTried, names: RESORTS.map(s => s.n), spots: RESORTS.map(s => [s.lat, s.lon, s.el ?? null]), raw: RESORTS.map(s => byName.get(s.n) || null) };
 }
 
 // 公開中のファイル。取れなかったときの引き継ぎと、地図の使い回しに使う
@@ -182,6 +216,7 @@ function history(sk) {
   }
   const rows = [];
   sk.raw.forEach((d, i) => {
+    if (!d) return; // 取れなかったローカル
     const D = d.daily;
     D.time.forEach((day, k) => {
       const lead = Math.round((Date.parse(day) - Date.parse(today)) / 864e5);
