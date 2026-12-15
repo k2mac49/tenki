@@ -30,9 +30,6 @@ jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -68,5 +65,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  # 公開は別の job に分ける（GitHub の公式の雛形と同じ形）。
+  # 同じ job で上げた直後に公開すると、上げたファイルがまだ見えず
+  # 「github-pages が見つからない」で落ちることが2回続いたため。job を分けると、上げ終わってから公開が始まる
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
