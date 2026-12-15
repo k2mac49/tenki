@@ -66,17 +66,25 @@ async function grid(key) {
     const c = pts.slice(k, k + 90);
     locs.push(...await om({
       latitude: c.map(p => p[0]).join(','), longitude: c.map(p => p[1]).join(','),
-      hourly: 'pressure_msl,temperature_850hPa', timezone: 'Asia/Tokyo', forecast_days: '10', cell_selection: 'nearest',
+      hourly: 'pressure_msl,temperature_850hPa,precipitation,snowfall', timezone: 'Asia/Tokyo', forecast_days: '10', cell_selection: 'nearest',
     }));
     await sleep(1000);
   }
   const time = locs[0].hourly.time, idx = [];
   time.forEach((t, i) => { if (+t.slice(11, 13) % 3 === 0) idx.push(i); });
-  // key はページ側の gkey() と同じ形。ページはこれが一致するときだけ使う
+  // 降水は「その時刻までの1時間」の量なので、3時間ぶん（i-2〜i）を足して3時間量にする。
+  // 雨＝降水−雪の水換算（雪1cm≒水0.7mm。Open-Meteo の換算に合わせる）
+  const sum3 = (a, i) => { let v = 0, n = 0; for (let k = Math.max(0, i - 2); k <= i; k++) if (a[k] != null) { v += a[k]; n++; } return n ? v : null; };
+  const RS = l => idx.map(i => { const pr = sum3(l.hourly.precipitation, i), sn = sum3(l.hourly.snowfall, i);
+    return pr == null ? [null, null] : [r1(Math.max(0, pr - (sn || 0) / 0.7)), r1(sn || 0)]; });
+  const rs = locs.map(RS);
+  // key はページ側の gkey() と同じ形（末尾の p1＝降水入りの形式）。ページはこれが一致するときだけ使う
   return {
-    at: Date.now(), key: `${G.w},${G.e},${G.s},${G.n},${G.st}`, times: idx.map(i => time[i]),
+    at: Date.now(), key: `${G.w},${G.e},${G.s},${G.n},${G.st},p1`, times: idx.map(i => time[i]),
     P: idx.map(i => locs.map(l => r1(l.hourly.pressure_msl[i]))),
     T: idx.map(i => locs.map(l => r1(l.hourly.temperature_850hPa[i]))),
+    R: idx.map((_, k) => rs.map(x => x[k][0])),
+    S: idx.map((_, k) => rs.map(x => x[k][1])),
   };
 }
 

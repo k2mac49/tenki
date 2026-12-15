@@ -21,10 +21,12 @@ button:focus-visible,a.btn:focus-visible,input:focus-visible{outline:2px solid r
 #find{font-size:clamp(16px,2.4vw,20px);font-weight:600;margin:12px 0}
 #find b{color:rgb(var(--snow))}
 #err{color:var(--acc);font-weight:600}
-#reg{display:inline-flex;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-#reg button{border:0;border-radius:0}
-#reg button+button{border-left:1px solid var(--line)}
-#reg button[aria-pressed=true]{background:rgb(var(--snow));color:#fff;font-weight:700}
+#tools{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:rgb(var(--snow));color:#fff;font-weight:700}
+.segl{font-size:13px;color:var(--sub);margin-right:6px}
 #lay{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media(min-width:1000px){#lay{grid-template-columns:minmax(0,760px) minmax(0,1fr);align-items:start}}
 #wrap{position:relative;padding:0;overflow:hidden}
@@ -33,19 +35,20 @@ button:focus-visible,a.btn:focus-visible,input:focus-visible{outline:2px solid r
 #now .v{color:rgb(var(--snow))}
 #ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
 #ctl input{flex:1;height:44px;accent-color:rgb(var(--snow))}
-#strip{display:flex;height:30px;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--line)}
-#strip i{flex:1;position:relative}
-#strip i.d{box-shadow:inset 1px 0 0 rgb(0 0 0/.35)}
-#strip i.sel{outline:3px solid var(--ink);outline-offset:-3px;z-index:1}
-#strip i.nw::after{content:"";position:absolute;inset:-2px auto -2px 50%;width:2px;background:var(--acc)}
+.strip{display:flex;height:30px;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--line);background:light-dark(#fff,#0b1016)}
+.strip i{flex:1;position:relative}
+.strip i.d{box-shadow:inset 1px 0 0 rgb(0 0 0/.35)}
+.strip i.sel{outline:3px solid var(--ink);outline-offset:-3px;z-index:1}
+.strip i.nw::after{content:"";position:absolute;inset:-2px auto -2px 50%;width:2px;background:var(--acc)}
+.sl{font-size:13px;color:var(--sub);margin:8px 0 2px}
+.bar{height:14px;border-radius:4px;margin-top:6px}
+.num{position:relative;height:16px;font-size:11px;color:var(--sub)}
+.num span{position:absolute;transform:translateX(-50%)}
 #days{position:relative;height:18px;font-size:11px;color:var(--sub)}
 #days span{position:absolute;white-space:nowrap}
 .chk{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px}
 .chk label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
 .chk input{width:20px;height:20px;accent-color:rgb(var(--snow))}
-#cbar{height:14px;border-radius:4px;margin-top:6px}
-#cnum{position:relative;height:16px;font-size:11px;color:var(--sub)}
-#cnum span{position:absolute;transform:translateX(-50%)}
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub);margin-top:12px}
 .ln{display:inline-block;width:28px;height:0;vertical-align:middle;margin-right:6px;border-top-style:solid}
 details{margin-top:28px}
@@ -66,7 +69,10 @@ details{margin-top:28px}
 </div>
 <div id="find"></div>
 <div id="err"></div>
-<div id="reg" role="group" aria-label="地域"><button data-r="jp">日本付近</button><button data-r="th">東北</button></div>
+<div id="tools">
+  <div><span class="segl">地域</span><span id="reg" class="seg" role="group" aria-label="地域"><button data-r="jp">日本付近</button><button data-r="th">東北</button></span></div>
+  <div><span class="segl">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="off">なし</button></span></div>
+</div>
 
 <div id="lay">
   <div class="card" id="wrap"><canvas id="map" aria-label="850hPa気温と等圧線の地図"></canvas></div>
@@ -79,21 +85,30 @@ details{margin-top:28px}
       <button id="next" aria-label="3時間後">▶</button>
     </div>
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
-    <h2>岩手の上空（850hPa）の推移</h2>
-    <div id="strip" role="list"></div>
+    <h2>岩手のスキー場付近の推移</h2>
+    <div class="sl">上空1500m付近の気温（850hPa）</div>
+    <div id="strip" class="strip" role="list"></div>
+    <div class="sl">降水（3時間ごと。青系＝雪、緑〜赤＝雨）</div>
+    <div id="strip2" class="strip" role="list"></div>
     <div id="days"></div>
     <div class="sub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今</div>
 
     <div class="chk">
-      <label><input type="checkbox" id="L_fld" checked>寒気の色</label>
       <label><input type="checkbox" id="L_cold" checked>−6℃／−12℃の線</label>
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
       <label><input type="checkbox" id="L_hl" checked>高・低</label>
     </div>
 
-    <h2>目盛り（上空1500m付近の気温）</h2>
-    <div id="cbar"></div>
-    <div id="cnum"></div>
+    <h2>目盛り</h2>
+    <div class="sl">上空1500m付近の気温（℃）</div>
+    <div id="cbar" class="bar"></div>
+    <div id="cnum" class="num"></div>
+    <div class="sl">雪（3時間の降雪量 cm）</div>
+    <div id="sbar" class="bar"></div>
+    <div id="snum" class="num"></div>
+    <div class="sl">雨（3時間の降水量 mm）</div>
+    <div id="rbar" class="bar"></div>
+    <div id="rnum" class="num"></div>
     <div class="legend">
       <span><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
       <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
@@ -110,6 +125,8 @@ details{margin-top:28px}
     それが無いか7時間より古いときだけ、この端末から直接取りに行く。図は3時間ごと。
     日本付近＝1°間隔（東経129〜147°、北緯31〜46°の304点）、東北＝0.4°間隔（東経137〜143.4°、北緯37〜41.8°の221点）。</li>
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
+  <li>降水は3時間の合計。雪の水換算（1cm≒0.7mm）が雨より多いところを雪の色で塗る。雪雲は地形で局地的に決まるので、
+    日本付近（1°）では大まかな塊にしかならない。降り分けを見るなら東北（0.4°）で。山の上の量は実際より少なく出やすい。</li>
   <li>1回の取得で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
     端末で使った回数を数え、上限に近いときは待ってから取りに行く。地域ごとに、取得から60分以内は端末に保存した分を使う。</li>
   <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
@@ -141,8 +158,9 @@ const REGS={
 };
 let RK,G,NX,NY,UP;
 function setReg(k){RK=REGS[k]?k:'jp';G=REGS[RK];NX=Math.round((G.e-G.w)/G.st)+1;NY=Math.round((G.n-G.s)/G.st)+1;UP=G.up}
-const CACHE='tenki_map_v2_',LAYK='tenki_map_layers',REGK='tenki_map_region',MAXAGE=60*60*1000;
-try{localStorage.removeItem('tenki_map_v1')}catch(e){} // 地域切替前の保存分（形式が違う）
+const CACHE='tenki_map_v3_',LAYK='tenki_map_layers',REGK='tenki_map_region',MAXAGE=60*60*1000;
+// 形式の違う古い保存分を消す（v1＝地域切替前、v2＝降水なし）
+try{for(const k of ['tenki_map_v1','tenki_map_v2_jp','tenki_map_v2_th'])localStorage.removeItem(k)}catch(e){}
 
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
@@ -159,12 +177,34 @@ function col(v){
   return STOPS[STOPS.length-1][1];
 }
 const css=c=>`rgb(${c.join(' ')})`;
+// 降水の色。雪は白っぽい青→紫、雨は緑→黄→赤（雨雲レーダーに近い並び）。少ない所ほど透かす
+const SNOW=[[0.3,[215,228,255]],[1,[160,190,250]],[3,[95,135,235]],[6,[55,70,200]],[10,[105,40,170]],[15,[185,60,200]]];
+const RAIN=[[0.3,[200,236,180]],[2,[120,205,100]],[5,[245,215,60]],[10,[245,140,40]],[20,[220,40,40]],[40,[150,0,110]]];
+function ramp(st,v){
+  if(v<=st[0][0])return st[0][1];
+  for(let k=1;k<st.length;k++)if(v<=st[k][0]){const [a,ca]=st[k-1],[b,cb]=st[k],t=(v-a)/(b-a);return ca.map((c,i)=>Math.round(c+(cb[i]-c)*t))}
+  return st[st.length-1][1];
+}
+// 雪の水換算が雨より多ければ雪として塗る。0.15未満（目盛りの最小0.3の半分）は塗らない
+function pcol(r,s){
+  r=Math.max(0,r||0);s=Math.max(0,s||0);
+  const snow=s/0.7>=r,v=snow?s:r;if(v<0.15)return null;
+  return [...ramp(snow?SNOW:RAIN,v),Math.round(255*Math.min(.9,.35+.55*v/0.6))];
+}
+function pdesc(r,s){
+  const a=[];if(s>=0.5)a.push(`雪 ${Math.round(s*10)/10}cm`);if(r>=0.5)a.push(`雨 ${Math.round(r*10)/10}mm`);
+  return a.length?a.join('＋'):(r>0.1||s>0.1)?'ごく弱い降水':'降水なし';
+}
 
 let D=null,cur=0,timer=null,memo=new Map(),seq=0;
 try{setReg(localStorage.getItem(REGK))}catch(e){setReg('jp')}
-let lay={fld:1,cold:1,isob:1,hl:1};
-try{Object.assign(lay,JSON.parse(localStorage.getItem(LAYK)||'{}'))}catch(e){}
-for(const k in lay)$('L_'+k).checked=!!lay[k];
+// fm＝地図の色（cold＝寒気、pcp＝降水、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
+let lay={fm:'cold',cold:1,isob:1,hl:1};
+const CHK=['cold','isob','hl'];
+try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
+if(!['cold','pcp','off'].includes(lay.fm))lay.fm='cold';
+for(const k of CHK)$('L_'+k).checked=!!lay[k];
+const saveLay=()=>{try{localStorage.setItem(LAYK,JSON.stringify(lay))}catch(_){}};
 
 // ---------- 取得 ----------
 // 0.4°刻みは小数の誤差が出る（37.400000000000006 など）ので丸めてから送る
@@ -191,11 +231,12 @@ async function waitBudget(n,my){
     await new Promise(r=>setTimeout(r,Math.min(w,1000)));
   }
 }
-const gkey=()=>`${G.w},${G.e},${G.s},${G.n},${G.st}`;
+// 末尾の p1＝降水入りの形式。降水の無い古いファイル・保存分を取り違えないため
+const gkey=()=>`${G.w},${G.e},${G.s},${G.n},${G.st},p1`;
 
 async function getChunk(pts){
   const p=new URLSearchParams({latitude:pts.map(x=>x[0]).join(','),longitude:pts.map(x=>x[1]).join(','),
-    hourly:'pressure_msl,temperature_850hPa',timezone:'Asia/Tokyo',forecast_days:'10',cell_selection:'nearest'});
+    hourly:'pressure_msl,temperature_850hPa,precipitation,snowfall',timezone:'Asia/Tokyo',forecast_days:'10',cell_selection:'nearest'});
   record(pts.length);
   const r=await fetch('https://api.open-meteo.com/v1/forecast?'+p);
   let j=null;try{j=await r.json()}catch(e){}
@@ -215,9 +256,15 @@ async function fetchAll(my){
   const time=locs[0].hourly.time,idx=[];
   time.forEach((t,i)=>{if(+t.slice(11,13)%3===0)idx.push(i)});
   const r1=v=>v==null?null:Math.round(v*10)/10;
+  // tools/fetch-data.js と同じ作り方：降水は直前1時間の量なので3時間ぶん足す。雨＝降水−雪の水換算（1cm≒0.7mm）
+  const sum3=(a,i)=>{let v=0,n=0;for(let k=Math.max(0,i-2);k<=i;k++)if(a[k]!=null){v+=a[k];n++}return n?v:null};
+  const rs=locs.map(l=>idx.map(i=>{const pr=sum3(l.hourly.precipitation,i),sn=sum3(l.hourly.snowfall,i);
+    return pr==null?[null,null]:[r1(Math.max(0,pr-(sn||0)/0.7)),r1(sn||0)]}));
   return {at:Date.now(),key:gkey(),times:idx.map(i=>time[i]),
     P:idx.map(i=>locs.map(l=>r1(l.hourly.pressure_msl[i]))),
-    T:idx.map(i=>locs.map(l=>r1(l.hourly.temperature_850hPa[i])))};
+    T:idx.map(i=>locs.map(l=>r1(l.hourly.temperature_850hPa[i]))),
+    R:idx.map((_,k)=>rs.map(x=>x[k][0])),
+    S:idx.map((_,k)=>rs.map(x=>x[k][1]))};
 }
 // Actions が3時間ごとに置くファイル。格子の定義（key）が違うもの・古すぎるものは使わない
 const STALE=7*3600e3;
@@ -317,6 +364,8 @@ function frame(k){
   if(P){f.Pu=upsample(P,NX,NY,UP);let lo=Infinity,hi=-Infinity;for(const v of P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(P)}
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=[-6,-12].map(L=>({L,lines:contour(f.Tu,L)}))}
+  const R=D.R&&fill(D.R[k],NX,NY),S=D.S&&fill(D.S[k],NX,NY);
+  if(R&&S){f.Ru=upsample(R,NX,NY,UP);f.Su=upsample(S,NX,NY,UP);f.R=R;f.S=S} // 補間で負になる所は pcol で0扱い
   memo.set(k,f);return f;
 }
 // 格子の値を任意の点で読む（双線形）
@@ -329,8 +378,12 @@ function at(a,lat,lon){
 
 // ---------- 岩手の推移と要約 ----------
 const IW=SPOTS.filter(s=>s.iw),IWLAT=IW.reduce((a,s)=>a+s.lat,0)/IW.length,IWLON=IW.reduce((a,s)=>a+s.lon,0)/IW.length;
-let iwT=[];
-function prepIw(){iwT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),IWLAT,IWLON))}
+let iwT=[],iwR=[],iwS=[];
+function prepIw(){
+  iwT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),IWLAT,IWLON));
+  const g=(A,k)=>A?Math.max(0,at(fill(A[k],NX,NY),IWLAT,IWLON)||0):null;
+  iwR=D.times.map((_,k)=>g(D.R,k));iwS=D.times.map((_,k)=>g(D.S,k));
+}
 function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-6?'山で雪の目安':'雪の目安（−6℃）に届かない'}
 function summary(){
   const nk=nowKey();let mi=-1;
@@ -342,11 +395,21 @@ function summary(){
   if(f12>=0)s+=` −12℃ を割るのは ${lab(D.times[f12])}ごろから。`;
   else if(f6>=0)s+=` −12℃ までは届かず、−6℃ を割るのは ${lab(D.times[f6])}ごろから。`;
   else s+=' −6℃ を割る時間帯はない。';
+  // 雪：格子の値なので山の上より少なめに出る。「いつ」を見る目安
+  if(D.S){
+    let tot=0;iwS.forEach((v,k)=>{if(v!=null&&D.times[k]>=nk)tot+=v});
+    const big=iwS.findIndex((v,k)=>v!=null&&v>=2&&D.times[k]>=nk);
+    s+=big>=0?` まとまった雪（3時間で2cm以上）は <b>${lab(D.times[big])}ごろから</b>。`:' 3時間で2cm以上の雪はない。';
+    s+=`<span class="sub"> 岩手付近の今後10日の雪 計${Math.round(tot)}cm（格子の値）</span>`;
+  }
   $('find').innerHTML=s;
 }
 function buildStrip(){
   const nk=nowKey(),n=D.times.length;let ni=-1;D.times.forEach((t,k)=>{if(t<=nk)ni=k});
-  $('strip').innerHTML=D.times.map((t,k)=>`<i role="listitem" data-k="${k}" class="${t.endsWith('T00:00')&&k?'d':''}${k===ni?' nw':''}" style="background:${iwT[k]==null?'transparent':css(col(iwT[k]))}" title="${lab(t)} ${fmt(iwT[k])}℃"></i>`).join('');
+  const cls=(t,k)=>`${t.endsWith('T00:00')&&k?'d':''}${k===ni?' nw':''}`;
+  $('strip').innerHTML=D.times.map((t,k)=>`<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${iwT[k]==null?'transparent':css(col(iwT[k]))}" title="${lab(t)} ${fmt(iwT[k])}℃"></i>`).join('');
+  $('strip2').innerHTML=D.times.map((t,k)=>{const c=D.R?pcol(iwR[k],iwS[k]):null;
+    return `<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${c?`rgb(${c[0]} ${c[1]} ${c[2]}/${(c[3]/255).toFixed(2)})`:'transparent'}" title="${lab(t)} ${D.R?pdesc(iwR[k],iwS[k]):'降水データなし'}"></i>`}).join('');
   $('days').innerHTML=D.times.map((t,k)=>t.endsWith('T00:00')?`<span style="left:${k/n*100}%">${+t.slice(5,7)}/${+t.slice(8,10)}</span>`:'').join('');
   // 狭い画面ではラベルが重なるので1日おきにする
   const sp=[...$('days').children];if(sp.length>1&&$('days').clientWidth/sp.length<38)sp.forEach((e,i)=>{if(i%2)e.remove()});
@@ -365,18 +428,25 @@ function draw(){
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px'}
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.fillStyle='#dfe9f3';ctx.fillRect(0,0,W,H);
-  if(!D){drawCoast(true);return}
+  if(!D){coast('land');return}
   const f=frame(cur);
   $('slider').value=cur;
-  // 寒気の色：補間済みの格子を1マス1ピクセルの画像にし、拡大時のなめらかさに任せて塗る
-  if(lay.fld&&f.Tu){
-    const {a,nx,ny}=f.Tu;off.width=nx;off.height=ny;const oc=off.getContext('2d'),img=oc.createImageData(nx,ny);
-    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=col(a[y*nx+x]),o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255}
+  // 色の面：補間済みの格子を1マス1ピクセルの画像にし、拡大時のなめらかさに任せて塗る
+  const paint=(nx,ny,colorAt)=>{
+    off.width=nx;off.height=ny;const oc=off.getContext('2d'),img=oc.createImageData(nx,ny);
+    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=colorAt(y*nx+x);if(!c)continue;const o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=c[3]??255}
     oc.putImageData(img,0,0);
     const cw=W/(nx-1),ch=H/(ny-1);
     ctx.imageSmoothingEnabled=true;ctx.drawImage(off,-cw/2,-ch/2,W+cw,H+ch);
-  }
-  drawCoast(!lay.fld);
+  };
+  if(lay.fm==='cold'&&f.Tu){
+    paint(f.Tu.nx,f.Tu.ny,i=>col(f.Tu.a[i]));
+    coast('shade'); // 寒気の色の上では陸を少し暗くするだけにして、色を読めるようにする
+  }else if(lay.fm==='pcp'&&f.Ru){
+    coast('land',true); // 降水は地図の上に透かして重ねる。海岸線は最後に上から引く
+    paint(f.Ru.nx,f.Ru.ny,i=>pcol(f.Ru.a[i],f.Su.a[i]));
+    coast('line');
+  }else coast('land');
   const g2px=(u,p)=>[X(G.w+p[0]*G.st/u),Y(G.s+p[1]*G.st/u)];
   const boxes=[];
   const label=(txt,x,y,color,size)=>{
@@ -420,22 +490,31 @@ function draw(){
   // 読み出し
   const v=iwT[cur],p=at(f.P,IWLAT,IWLON);
   $('now').innerHTML=`${lab(D.times[cur])} <span class="v">岩手の上空 ${fmt(v)}℃</span>`;
-  $('nows').textContent=`${judge(v)}${p!=null?` ・ 岩手付近の気圧 ${Math.round(p)}hPa`:''}`;
-  [...$('strip').children].forEach((e,k)=>e.classList.toggle('sel',k===cur));
+  $('nows').textContent=`${judge(v)}${D.R?` ・ 3時間の降水：${pdesc(iwR[cur],iwS[cur])}`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
+  markSel();
 }
-function drawCoast(fillLand){
+// how：land＝陸を塗って線、shade＝陸を薄く暗くして線、line＝線だけ。noLine＝線を引かない（あとで引く）
+function coast(how,noLine){
   ctx.beginPath();
   for(const r of G.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}
-  // 寒気の色を塗っているときは陸を少し暗くするだけにして、色を読めるようにする
-  ctx.fillStyle=fillLand?'#f4f1ea':'rgb(0 0 0/.10)';ctx.fill();
-  ctx.lineWidth=1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke();
+  if(how==='land'){ctx.fillStyle='#f4f1ea';ctx.fill()}
+  if(how==='shade'){ctx.fillStyle='rgb(0 0 0/.10)';ctx.fill()}
+  if(!noLine){ctx.lineWidth=1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke()}
 }
+function markSel(){for(const id of ['strip','strip2'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===cur))}
 
 // ---------- 目盛り ----------
 {
   const lo=-30,hi=18,stops=[];for(let v=lo;v<=hi;v+=2)stops.push(`${css(col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
   $('cbar').style.background=`linear-gradient(90deg,${stops.join(',')})`;
   $('cnum').innerHTML=[-30,-18,-12,-6,0,6,12,18].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('');
+  // 降水の目盛りは値の間隔がそろっていないので、刻みごとに等幅で並べる
+  const pbar=(st,bar,num)=>{
+    const n=st.length-1;
+    $(bar).style.background=`linear-gradient(90deg,${st.map(([,c],i)=>`${css(c)} ${(i/n*100).toFixed(1)}%`).join(',')})`;
+    $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/n*100}%">${v}</span>`).join('');
+  };
+  pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');
 }
 
 // ---------- 操作 ----------
@@ -450,9 +529,12 @@ $('play').addEventListener('click',()=>{
   timer=setInterval(()=>{if(cur>=D.times.length-1){stop();return}go(cur+1)},500);
 });
 $('slider').addEventListener('input',e=>{stop();go(+e.target.value)});
-$('strip').addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
+for(const id of ['strip','strip2'])$(id).addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(cur-1)}if(e.key==='ArrowRight'){stop();go(cur+1)}});
-for(const k in lay)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;try{localStorage.setItem(LAYK,JSON.stringify(lay))}catch(_){}draw()});
+for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();draw()});
+const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm)};
+$('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();draw()});
+fmUI();
 $('reload').addEventListener('click',()=>load(true,D&&D.times[cur]));
 function regUI(){
   for(const b of $('reg').children)b.setAttribute('aria-pressed',b.dataset.r===RK);
@@ -465,7 +547,7 @@ $('reg').addEventListener('click',e=>{
   D=null;memo=new Map();regUI();draw();load(false,keep);
 });
 regUI();
-const ro=new ResizeObserver(()=>{draw();if(D)buildStrip(),[...$('strip').children].forEach((e,k)=>e.classList.toggle('sel',k===cur))});ro.observe($('wrap'));
+const ro=new ResizeObserver(()=>{draw();if(D){buildStrip();markSel()}});ro.observe($('wrap'));
 draw();load(false);
 }
 </script>
