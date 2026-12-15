@@ -43,12 +43,13 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 #zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
 #zoom button{width:44px;height:44px;padding:0;font-size:22px;font-weight:700;background:rgb(255 255 255/.92);color:#111;border-color:#bbb}
 /* スキー場のカード（点をタップ） */
-#card{position:absolute;z-index:3;width:min(320px,calc(100% - 8px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgb(0 0 0/.25);padding:10px;font-size:13px}
+/* 幅は中身に合わせる（固定幅だと「晴れ時々曇り」の行で表が右にはみ出していた）。地図より広くはしない */
+#card{position:absolute;z-index:3;width:max-content;max-width:calc(100% - 8px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgb(0 0 0/.25);padding:10px;font-size:13px}
 #card .ch{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding-right:40px;position:relative}
 #card .ch b{font-size:16px}
 #card .x{position:absolute;right:-6px;top:-6px;width:40px;height:40px;min-height:40px;padding:0;border:0;background:none;font-size:20px}
 #card table{width:100%;border-collapse:collapse;margin-top:6px}
-#card th,#card td{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#card th,#card td{padding:3px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 #card th:first-child,#card td:first-child,#card td:nth-child(2){text-align:left}
 #card tr.past{opacity:.55}
 #card tr.on{font-weight:700}
@@ -179,7 +180,7 @@ details{margin-top:28px}
   <li>この端末から直接取るときは、1回で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
     端末で使った回数を数え、上限に近いときは待ってから取りに行く。</li>
   <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
-  <li>スキー場の座標・標高は中腹付近の概略値。地図：Natural Earth（パブリックドメイン）を簡略化（作り方は tools/make-coast.js、県境は tools/make-borders.js）。</li>
+  <li>スキー場の座標・標高は中腹付近の概略値。地図：Natural Earth（パブリックドメイン）を簡略化（作り方は tools/make-coast.js、県境は tools/make-borders.js）。湖（自然の湖・潟、15km²以上）は Overture Maps（© OpenStreetMap contributors ほか、ODbL）から tools/make-lakes.py で作成。</li>
 </ul>
 </details>
 </main>
@@ -187,6 +188,7 @@ details{margin-top:28px}
 <script src="common.js"></script>
 <script src="coast.js"></script>
 <script src="borders.js"></script>
+<script src="lakes.js"></script>
 <script>
 {
 // スキー場（RESORTS）と地図の範囲（REGIONS）は common.js、海岸線（COASTS）は coast.js、県境（BORDERS）は borders.js
@@ -528,12 +530,14 @@ function pickOverlay(){
 const off=document.createElement('canvas');
 let raf=0;function schedule(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})}
 let OV=null; // いま重ねている地方（無ければ null）
-function coastPath(Gx){ctx.beginPath();for(const r of Gx.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}}
+// 陸の輪郭に湖を足した道筋。塗り・切り抜きは evenodd にして、湖を陸の「穴」として扱う（湖は水の色のまま残る）
+const LK=(window.LAKES||[]).map(l=>l.r);
+function coastPath(Gx){ctx.beginPath();for(const r of [...Gx.coast,...LK]){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}}
 // how：land＝陸を塗って線、shade＝陸を薄く暗くして線、line＝線だけ。noLine＝線を引かない（あとで引く）
 function coast(how,noLine){
   coastPath(G);
-  if(how==='land'){ctx.fillStyle='#f4f1ea';ctx.fill()}
-  if(how==='shade'){ctx.fillStyle='rgb(0 0 0/.10)';ctx.fill()}
+  if(how==='land'){ctx.fillStyle='#f4f1ea';ctx.fill('evenodd')}
+  if(how==='shade'){ctx.fillStyle='rgb(0 0 0/.10)';ctx.fill('evenodd')}
   // 引いて見ているときは島が多いので線を細くする
   if(!noLine){ctx.lineWidth=V.span>12?0.8:1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke()}
 }
@@ -573,11 +577,11 @@ function draw(){
     use(L.d);ctx.save();clipTo(L.clip);const f=L.f;
     if(lay.fm==='cold'&&f&&f.Tu){paint(f.Tu,G,i=>col(f.Tu.a[i]));coast('shade')} // 寒気の色の上では陸を少し暗くするだけ
     else if(lay.fm==='pcp'&&f&&f.Ru){coast('land',true);paint(f.Ru,G,i=>pcol(f.Ru.a[i],f.Su.a[i]));coast('line')} // 降水は地図に透かして重ねる
-    else if(lay.fm==='sd'&&f&&f.SDu){anySD=true;coast('land',true);ctx.save();ctx.clip();paint(f.SDu,G,i=>dcol(f.SDu.a[i]));ctx.restore();coast('line')} // 陸の形で切り抜く
+    else if(lay.fm==='sd'&&f&&f.SDu){anySD=true;coast('land',true);ctx.save();ctx.clip('evenodd');paint(f.SDu,G,i=>dcol(f.SDu.a[i]));ctx.restore();coast('line')} // 陸の形で切り抜く
     else if(lay.fm==='sst'&&SST){
       coast('land',true);
       // 海の形（画面全体から陸を抜いたもの）で切り抜き、海水温と2℃ごとの線を描く
-      ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);for(const r of G.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}ctx.clip('evenodd');
+      ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);/* 湖は含めない（海水温を湖に塗らない） */for(const r of G.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}ctx.clip('evenodd');
       paint(SST.u,JPG(),i=>tcol(SST.u.a[i]));
       const cv2=g2px(JPG(),SST.u.f);ctx.strokeStyle='rgb(255 255 255/.7)';ctx.lineWidth=1;
       for(const {lines} of SST.iso)for(const ln of lines){ctx.beginPath();ln.forEach((p,i)=>{const [x,y]=cv2(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
@@ -700,8 +704,11 @@ function openCard(s){
 // ---------- 操作：地図をつかんで動かす・ホイールとつまみで拡大縮小・点をタップ ----------
 const ptrs=new Map();let moved=0,lastTap=0;
 const pos=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,pos(e));if(ptrs.size===1)moved=0;cv.classList.add('grab')});
+cv.addEventListener('pointerdown',e=>{cv.style.cursor='';cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,pos(e));if(ptrs.size===1)moved=0;cv.classList.add('grab')});
+// マウスがスキー場の点に乗ったら指の形にする（押せることを見せる）。つかんで動かしている間は変えない
+const near=(x,y)=>{let best=null,bd=18;for(const s of shown){const d=Math.hypot(X(s.lon)-x,Y(s.lat)-y);if(d<bd){bd=d;best=s}}return best};
 cv.addEventListener('pointermove',e=>{
+  if(!ptrs.size&&e.pointerType==='mouse'){const [x,y]=pos(e);cv.style.cursor=near(x,y)?'pointer':''}
   if(!ptrs.has(e.pointerId))return;
   const p=ptrs.get(e.pointerId),q=pos(e);
   if(ptrs.size===1){pan(q[0]-p[0],q[1]-p[1]);moved+=Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])}
@@ -724,7 +731,7 @@ const up=e=>{
   const now=Date.now();
   if(now-lastTap<320){lastTap=0;closeCard();zoomAt(q[0],q[1],2);return}
   lastTap=now;
-  let best=null,bd=18;for(const s of shown){const d=Math.hypot(X(s.lon)-q[0],Y(s.lat)-q[1]);if(d<bd){bd=d;best=s}}
+  const best=near(q[0],q[1]);
   if(best)openCard(best);else closeCard();
 };
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
