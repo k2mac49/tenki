@@ -144,7 +144,7 @@
   // names＝スキー場の名前を出すか。地点数（＝Open-Meteo の回数）は (東西/st+1)×(南北/st+1)。
   // 全国は沖縄（与那国〜大東諸島）まで入れる。拡大は0.4°（沖縄だけ海が広いので0.5°）
   const REGIONS = {
-    jp: { name: '全国', w: 122, e: 149, s: 24, n: 46, st: 1, up: 4, pst: 4, lab: 8, names: false },
+    jp: { name: '全国', w: 122, e: 149, s: 24, n: 46, st: 1, up: 4, pst: 2, lab: 4, names: false },
     hk: { name: '北海道', w: 139.4, e: 146.2, s: 41.2, n: 45.6, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
     th: { name: '東北', w: 137, e: 143.4, s: 37, n: 41.8, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
     kc: { name: '関東・中部', w: 135.6, e: 141.2, s: 34.6, n: 38.6, st: 0.4, up: 2, pst: 2, lab: 4, names: true },

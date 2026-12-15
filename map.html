@@ -83,6 +83,7 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 #days{position:relative;height:18px;font-size:11px;color:var(--sub)}
 #days span{position:absolute;white-space:nowrap}
 .chk{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px}
+.chk .wl{display:flex;align-items:center;gap:8px;width:100%}
 .chk label{display:flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
 .chk input{width:20px;height:20px;accent-color:rgb(var(--snow))}
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub);margin-top:12px}
@@ -136,11 +137,11 @@ details{margin-top:28px}
     <div id="days"></div>
 
     <div class="chk">
+      <span class="wl"><span class="segl">風の矢印</span><span id="wl" class="seg" role="group" aria-label="風の矢印"><button data-w="sfc">地上</button><button data-w="up">上空</button><button data-w="off">なし</button></span></span>
       <label><input type="checkbox" id="L_cold" checked>−6／−12℃</label>
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
       <label><input type="checkbox" id="L_hl" checked>高・低</label>
       <label><input type="checkbox" id="L_bd" checked>境界線</label>
-      <label><input type="checkbox" id="L_wind" checked>風</label>
     </div>
 
     <h2>目盛り</h2>
@@ -163,8 +164,8 @@ details{margin-top:28px}
     <div class="legend">
       <span data-on="cold"><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
       <span data-on="cold"><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
-      <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（全国4・地方2hPa）</span>
-      <span data-on="wind">➜ 上空の風（長さ＝強さ）</span>
+      <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（地上）4hPaごとに数字、破線は2hPa</span>
+      <span id="legw"></span>
       <span data-on="bd"><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
       <span>● 主要　・ ローカル（寄ると）　<span style="color:#e8251a">◯</span> 注目</span>
     </div>
@@ -276,10 +277,12 @@ const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
 // fm＝地図の色（cold＝寒気、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1,wind:1};
-const CHK=['cold','isob','hl','bd','wind'];
+let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1,wl:'sfc'};
+const CHK=['cold','isob','hl','bd'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
 if(!['cold','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
+if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
+if(!['sfc','up','off'].includes(lay.wl))lay.wl='sfc';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
 const saveLay=()=>{try{localStorage.setItem(LAYK,JSON.stringify(lay))}catch(_){}};
 
@@ -450,6 +453,7 @@ function frame(k){
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(P)}
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=coldLines(f.Tu,G.st)}
   if(D.U8&&D.V8){f.U8=fill(D.U8[k],NX,NY);f.V8=fill(D.V8[k],NX,NY)} // 上空の風（格子の点に矢印を描く）
+  if(D.U10&&D.V10){f.U10=fill(D.U10[k],NX,NY);f.V10=fill(D.V10[k],NX,NY)} // 地上の風
   const R=D.R&&fill(D.R[k],NX,NY),S=D.S&&fill(D.S[k],NX,NY);
   if(R&&S){f.Ru=upsample(R,NX,NY,UP);f.Su=upsample(S,NX,NY,UP);f.R=R;f.S=S} // 補間で負になる所は pcol で0扱い
   // 積雪：海は null。塗るのは陸の形で切り抜くので、海側は隣の陸の値で埋めておく
@@ -464,7 +468,7 @@ function frameAt(k,m){
   const a=frame(k),b=frame(k+1),w=m/60;
   const lu=(x,y)=>{if(!x||!y)return x||null;const o=new Float32Array(x.a.length);for(let i=0;i<o.length;i++)o[i]=x.a[i]+(y.a[i]-x.a[i])*w;return {a:o,nx:x.nx,ny:x.ny,f:x.f}};
   const lr=(x,y)=>{if(!x||!y)return x||null;return x.map((v,i)=>v+(y[i]-v)*w)};
-  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
+  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),U10:lr(a.U10,b.U10),V10:lr(a.V10,b.V10),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
   if(f.Pu){let lo=Infinity,hi=-Infinity;for(const v of f.P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(f.P)}
   if(f.Tu)f.cold=coldLines(f.Tu,G.st);
@@ -496,15 +500,14 @@ function seam(ovd,k,f,jpd,jf){
   if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
   return mset(ovd.memo,key,g);
 }
-// 上空の風の矢印。格子の点に、風が吹いていく向きへ描く。長さは画面上で一定の物差し（30m/sで32px）。
+// 風の矢印。格子の点に、風が吹いていく向きへ描く。長さは画面上で一定の物差し（full m/s で32px。地上15、上空30）。
 // 全国と地方で格子の間隔が違っても、同じ強さなら同じ長さに見えるように。引いて見ているときは点を間引き、間を約36px空ける
-const ARW=32/30;
-function arrows(f){
-  const px=G.st*K*COS,st=Math.max(1,Math.ceil(36/px)),m=20;
+function arrows(U,V,full){
+  const ARW=32/full,px=G.st*K*COS,st=Math.max(1,Math.ceil(36/px)),m=20;
   const segs=[];
   for(let j=0;j<NY;j+=st)for(let i=0;i<NX;i+=st){
     const x=X(G.w+i*G.st),y=Y(G.s+j*G.st);if(x<-m||x>W+m||y<-m||y>H+m)continue;
-    const u=f.U8[j*NX+i],v=f.V8[j*NX+i];if(u==null||v==null)continue;const sp=Math.hypot(u,v);if(sp<1)continue;
+    const u=U[j*NX+i],v=V[j*NX+i];if(u==null||v==null)continue;const sp=Math.hypot(u,v);if(sp<1)continue;
     const L=Math.max(8,Math.min(40,sp*ARW)),dx=u/sp,dy=-v/sp,x0=x-dx*L/2,y0=y-dy*L/2,x1=x+dx*L/2,y1=y+dy*L/2,h=Math.min(7,L*0.4);
     segs.push([x0,y0,x1,y1,x1-dx*h-dy*h*0.6,y1-dy*h+dx*h*0.6,x1-dx*h+dy*h*0.6,y1-dy*h-dx*h*0.6]);
   }
@@ -693,10 +696,10 @@ function draw(){
     ctx.setLineDash([]);
   };
   for(const L of layers){if(!L.f)continue;use(L.d);ctx.save();clipTo(L.clip);const f=L.f,cvt=g2px(G,UP);
-    // 地方は2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく破線にする
-    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)stroke(lines,cvt,'rgb(30 30 30/.75)',v%20===0?2:1,v%4?[5,4]:null);
+    // 全国・地方とも2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく細い破線にする
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)v%4?stroke(lines,cvt,'rgb(30 30 30/.45)',0.8,[5,4]):stroke(lines,cvt,'rgb(30 30 30/.8)',v%20===0?2:1.1); // 2hPaの補助線は細く淡く
     if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
-    if(lay.wind&&f.U8&&f.V8)arrows(f);
+    if(lay.wl==='up'&&f.U8)arrows(f.U8,f.V8,30);else if(lay.wl==='sfc'&&f.U10)arrows(f.U10,f.V10,15);
     ctx.restore()}
   // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
@@ -858,6 +861,8 @@ function legUI(){
   for(const e of document.querySelectorAll('[data-leg]'))e.hidden=!e.dataset.leg.split(' ').includes(lay.fm);
   $('legnone').hidden=lay.fm!=='off';
   for(const e of document.querySelectorAll('[data-on]'))e.hidden=!lay[e.dataset.on]; // 消している線の説明は出さない
+  $('legw').hidden=lay.wl==='off';$('legw').textContent=lay.wl==='up'?'➜ 上空1500mの風（30m/sで矢印いっぱい）':'➜ 地上の風（15m/sで矢印いっぱい）';
+  for(const b of $('wl').children)b.setAttribute('aria-pressed',b.dataset.w===lay.wl);
 }
 
 // ---------- 操作：時刻・表示の切替 ----------
@@ -885,6 +890,7 @@ for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{c
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(tm?cur():cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
 for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();legUI();schedule()});
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
+$('wl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wl=b.dataset.w;saveLay();legUI();schedule()});
 $('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();schedule()});
 fmUI();
 $('reload').addEventListener('click',()=>{$('err').textContent='';for(const k of Object.keys(DS))if(DS[k].D)ensure(k,true).then(d=>{if(d===fds())refreshFocus();else schedule()},()=>{})});
