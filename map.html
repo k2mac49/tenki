@@ -59,7 +59,15 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 #card .cb button,#card .cb .btn{min-height:40px;padding:4px 12px;font-size:13px}
 [hidden]{display:none!important}
 #now{font-size:clamp(18px,2.6vw,24px);font-weight:700;margin:0 0 4px}
-#now .v{color:rgb(var(--snow))}
+#now .v{color:rgb(var(--snow));display:block}
+/* 再生中に分が変わっても文字の位置が動かないよう、数字は等幅、時刻と項目は幅を固定する */
+#now,#nows{font-variant-numeric:tabular-nums}
+#now .tm{display:inline-block;min-width:3.1em;margin-right:6px}
+#now .bd{display:inline-block;width:3em;text-align:center;font-size:13px;font-weight:700;border-radius:6px;padding:2px 0;vertical-align:middle;border:1px solid var(--line)}
+#now .bd.es{color:var(--sub);border-style:dashed}
+#nows{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5em,1fr));gap:2px 12px}
+#nows span{white-space:nowrap}
+#nows b{font-weight:700;color:var(--ink)}
 #ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
 #ctl input{flex:1;height:44px;accent-color:rgb(var(--snow))}
 .strip{display:flex;height:30px;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--line);background:light-dark(#fff,#0b1016)}
@@ -719,8 +727,14 @@ function readout(){
   if(k<0){$('now').textContent=lab(tkey);$('nows').textContent='';return}
   const k1=Math.min(k+1,D.times.length-1),w=tm/60,mx=(A,i0=k,i1=k1)=>A[i0]==null||A[i1]==null?A[i0]:A[i0]+(A[i1]-A[i0])*w;
   const v=mx(fT),p0=at(fill(D.P[k],NX,NY),F.lat,F.lon),p1=tm?at(fill(D.P[k1],NX,NY),F.lat,F.lon):p0,p=p0==null||p1==null?p0:p0+(p1-p0)*w;
-  $('now').innerHTML=`${labm(tkey,tm)} <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
-  $('nows').textContent=`${judge(v)}${fR.length?` ・ 3時間の降水：${pdesc(mx(fR),mx(fS))}`:''}${fD.length?` ・ 積雪 ${Math.round(mx(fD)||0)}cm`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
+  // 時刻は分まで（ちょうどの時刻＝予報の値、それ以外＝前後からの推定）。印は同じ幅で入れ替える
+  const d0=new Date(tkey.slice(0,10)+'T00:00:00');
+  $('now').innerHTML=`${d0.getMonth()+1}/${d0.getDate()}(${DOW[d0.getDay()]}) <span class="tm">${+tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
+  // 降水＝雨＋雪の水換算（mm）、降雪＝雪（cm）。どちらもその時刻までの3時間
+  const r=fR.length?Math.max(0,mx(fR)||0):null,sn=fS.length?Math.max(0,mx(fS)||0):null,f1=x=>x.toFixed(1);
+  const it=[[judge(v)||'–',''],['気圧',p!=null?Math.round(p)+'hPa':'–'],
+    ['3時間の降水',r==null?'–':f1(r+sn/0.7)+'mm'],['3時間の降雪',sn==null?'–':f1(sn)+'cm'],['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない']];
+  $('nows').innerHTML=it.map(([k,x])=>`<span>${esc(k)}${x?` <b>${esc(x)}</b>`:''}</span>`).join('');
 }
 function stamp(){
   const b=DS.jp&&DS.jp.D?DS.jp:fds();if(!b)return;
