@@ -176,6 +176,7 @@ details{margin-top:28px}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。推移の帯はタップでその時刻へ（赤い縦線＝今）。</li>
+  <li>東アジアの広域（全国の範囲の外）は、米国海洋大気庁（NOAA）の全球モデル GFS（パブリックドメイン）を2°おきにしたもの。3時間ごとで、Open-Meteo（日本付近は気象庁モデル優先）とは別のモデルなので、全国の枠の縁で少し食い違う分はなめらかにつないでいる。前線は描けない。</li>
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
     それが無いか13時間より古いときだけ、この端末から直接取りに行く。データは1時間ごと。</li>
   <li>1時間の間（分単位）は、前後2つの時刻の値を時間の割合で混ぜた推定。寒気の線や気温のようにゆっくり動くものは自然に見えるが、速く動く低気圧や雨雲は「移動」ではなく「薄れて隣で濃くなる」ように見え、間の時刻では低気圧が実際より浅く見えることがある。時刻の横の印が「予報」ならデータの時刻ちょうど、「推定」なら間の分。</li>
@@ -260,7 +261,7 @@ function fillNull(src,nx,ny){
 const CACHE='tenki_map_v5_',LAYK='tenki_map_layers',VIEWK='tenki_map_view',OLDREGK='tenki_map_region',MAXAGE=60*60*1000;
 // 形式の違う古い保存分を消す（v1＝地域切替前、v2＝降水なし、v3＝全国が沖縄を含まない範囲、v4＝積雪なし）
 try{for(const k of Object.keys(localStorage))if(/^tenki_map_v[1-4]/.test(k))localStorage.removeItem(k)}catch(e){}
-function mkDS(k){const G={...REGIONS[k],coast:(window.COASTS||{})[k]||[]};
+function mkDS(k){const G={...(k==='as'?WIDE:REGIONS[k]),coast:(window.COASTS||{})[k]||[]}; // as＝広域（東アジア）
   return {k,G,NX:Math.round((G.e-G.w)/G.st)+1,NY:Math.round((G.n-G.s)/G.st)+1,UP:G.up,D:null,memo:new Map(),src:null,p:null}}
 const DS={};
 const ds=k=>DS[k]||(DS[k]=mkDS(k));
@@ -342,6 +343,13 @@ async function fromSite(d){
     const x=await r.json();return x&&x.key===gkey(d.G)&&Date.now()-x.at<STALE?x:null}catch(e){return null} // file:// で開いたときもここで外れる
 }
 // その地域のデータを用意する（何度呼んでも1回だけ取りに行く）。force＝端末の保存分を使わない
+// 広域：Actions が置く wide.json（GFS）を読む。古すぎる（30時間）・形式違いは使わない。無ければ広域は陸だけ
+function ensureWide(){
+  const d=ds('as');if(d.p)return d.p;
+  d.p=(async()=>{try{const r=await fetch('data/wide.json',{cache:'no-cache'});if(!r.ok)return null;const x=await r.json();
+    if(x&&x.key===wkey(WIDE)&&Date.now()-x.at<30*3600e3){d.D=x;d.memo=new Map();d.src='site';schedule()}}catch(e){}return null})();
+  return d.p;
+}
 function ensure(k,force){
   const d=ds(k);
   if(d.p&&!force)return d.p;
@@ -435,12 +443,13 @@ function contour(g,L){
 }
 // 周り±2°で最大・最小の点を高気圧・低気圧の中心とみなす（細かい格子でただの起伏まで拾わないよう度で決める）
 function extrema(p){
-  const out=[],R=Math.max(2,Math.round(2/G.st));
+  // 広域（2°）は大陸の高い所で海面気圧が細かく波打つので、±6°で見て2hPa以上の山・谷だけを高・低にする
+  const wide=G.st>=2,out=[],R=Math.max(2,Math.round((wide?6:2)/G.st)),th=wide?2:1;
   for(let j=R;j<NY-R;j++)for(let i=R;i<NX-R;i++){
     const v=p[j*NX+i];let mx=true,mn=true,s=0,n=0;
     for(let dj=-R;dj<=R;dj++)for(let di=-R;di<=R;di++){if(!di&&!dj)continue;const w=p[(j+dj)*NX+i+di];if(w>=v)mx=false;if(w<=v)mn=false;s+=w;n++}
-    if(mx&&v-s/n>1)out.push({h:1,i,j,v});
-    if(mn&&s/n-v>1)out.push({h:0,i,j,v});
+    if(mx&&v-s/n>th)out.push({h:1,i,j,v});
+    if(mn&&s/n-v>th)out.push({h:0,i,j,v});
   }
   return out;
 }
@@ -450,7 +459,7 @@ function frame(k){
   if(memo.has(k))return memo.get(k);
   const P=fill(D.P[k],NX,NY),T=fill(D.T[k],NX,NY),f={P,T};
   if(P){f.Pu=upsample(P,NX,NY,UP);let lo=Infinity,hi=-Infinity;for(const v of P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
-    f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(P)}
+    f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:isoLines(f.Pu,L,G.st)});f.hl=extrema(P)}
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=coldLines(f.Tu,G.st)}
   if(D.U8&&D.V8){f.U8=fill(D.U8[k],NX,NY);f.V8=fill(D.V8[k],NX,NY)} // 上空の風（格子の点に矢印を描く）
   if(D.U10&&D.V10){f.U10=fill(D.U10[k],NX,NY);f.V10=fill(D.V10[k],NX,NY)} // 地上の風
@@ -461,18 +470,25 @@ function frame(k){
   if(D.SD&&D.SD[k]&&D.SD[k].some(v=>v!=null)){const a=fillNull(D.SD[k],NX,NY);f.SDu=upsample(a,NX,NY,UP);f.SD=a}
   return mset(memo,k,f);
 }
-// 時刻 k から m 分進んだところの絵。前後2つの時刻の値を時間の割合で混ぜて推定する（m=0 はそのまま）
-function frameAt(k,m){
-  if(!m||k+1>=D.times.length)return frame(k);
-  const key=k+':'+m;if(memo.has(key))return memo.get(key);
-  const a=frame(k),b=frame(k+1),w=m/60;
+// 時刻 k と k+1 の間、割合 w（0〜1）のところの絵。前後2つの値を時間の割合で混ぜて推定する（w=0 はそのまま）
+function frameAt(k,w){
+  if(!w||k+1>=D.times.length)return frame(k);
+  const key=k+':'+Math.round(w*720);if(memo.has(key))return memo.get(key);
+  const a=frame(k),b=frame(k+1);
   const lu=(x,y)=>{if(!x||!y)return x||null;const o=new Float32Array(x.a.length);for(let i=0;i<o.length;i++)o[i]=x.a[i]+(y.a[i]-x.a[i])*w;return {a:o,nx:x.nx,ny:x.ny,f:x.f}};
   const lr=(x,y)=>{if(!x||!y)return x||null;return x.map((v,i)=>v+(y[i]-v)*w)};
   const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),U10:lr(a.U10,b.U10),V10:lr(a.V10,b.V10),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
   if(f.Pu){let lo=Infinity,hi=-Infinity;for(const v of f.P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
-    f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(f.P)}
+    f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:isoLines(f.Pu,L,G.st)});f.hl=extrema(f.P)}
   if(f.Tu)f.cold=coldLines(f.Tu,G.st);
   return mset(memo,key,f);
+}
+// 等圧線。広域（2°）では、大陸の高地で海面気圧に直したときの細かい波で小さな輪がたくさんできるので、差し渡し4°未満の閉じた輪は描かない
+function isoLines(u,L,st){
+  const ls=contour(u,L);if(st<2)return ls;
+  return ls.filter(ln=>{const a=ln[0],b=ln[ln.length-1];if(a[0]!==b[0]||a[1]!==b[1])return true;
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const [x,y] of ln){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+    return Math.max(x1-x0,y1-y0)*st/u.f>=4});
 }
 // 寒気の線（−6℃・−12℃）。格子1〜2マスぶんしかない小さな閉じた輪は描かない
 // （しきい値すれすれの点が1つあるだけで小さな輪ができ、寒気の広がりとしては意味を持たないため）
@@ -486,8 +502,8 @@ function coldLines(u,st){
 // 全国（1°）と地方（0.4°）は同じ時刻でも格子の細かさで値が少し違い、そのままだと
 // 寒気の線・等圧線・色が地方の四角の縁でぷつりと切れたり段になったりするため。縁では全国と同じ値になるので線がつながる
 function seam(ovd,k,f,jpd,jf){
-  const key='b'+k+'@'+jpd.D.at;if(ovd.memo.has(key))return ovd.memo.get(key); // k＝時刻の番号（推定の分つきなら「番号:分」）
-  const Go=ovd.G,Gj=jpd.G,B=1;
+  const key='b'+k+'@'+jpd.D.at;if(ovd.memo.has(key))return ovd.memo.get(key); // k＝時刻と、つなぐ相手を表す文字列
+  const Go=ovd.G,Gj=jpd.G,B=Math.max(1,Gj.st); // つなぐ幅：外側の格子1つぶん以上（広域へは2°）
   const smp=(ju,lat,lon)=>{const x=Math.max(0,Math.min(ju.nx-1.001,(lon-Gj.w)/Gj.st*ju.f)),y=Math.max(0,Math.min(ju.ny-1.001,(lat-Gj.s)/Gj.st*ju.f)),i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,a=ju.a,n=ju.nx;
     return (a[j*n+i]*(1-u)+a[j*n+i+1]*u)*(1-v)+(a[(j+1)*n+i]*(1-u)+a[(j+1)*n+i+1]*u)*v};
   const mix=(u,ju)=>{if(!u||!ju)return u;const out=new Float32Array(u.a.length),s=Go.st/u.f;
@@ -496,7 +512,7 @@ function seam(ovd,k,f,jpd,jf){
     return {a:out,nx:u.nx,ny:u.ny,f:u.f}};
   const g=Object.assign({},f,{Tu:mix(f.Tu,jf.Tu),Pu:mix(f.Pu,jf.Pu),Ru:mix(f.Ru,jf.Ru),Su:mix(f.Su,jf.Su),SDu:mix(f.SDu,jf.SDu)});
   if(g.Pu){let lo=Infinity,hi=-Infinity;for(const v of g.Pu.a){lo=Math.min(lo,v);hi=Math.max(hi,v)}
-    g.isob=[];for(let L=Math.ceil(lo/Go.pst)*Go.pst;L<=hi;L+=Go.pst)g.isob.push({L,lines:contour(g.Pu,L)})}
+    g.isob=[];for(let L=Math.ceil(lo/Go.pst)*Go.pst;L<=hi;L+=Go.pst)g.isob.push({L,lines:isoLines(g.Pu,L,Go.st)})}
   if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
   return mset(ovd.memo,key,g);
 }
@@ -520,6 +536,15 @@ function arrows(U,V,full){
 const DIR16=['北','北北東','北東','東北東','東','東南東','南東','南南東','南','南南西','南西','西南西','西','西北西','北西','北北西'];
 function wdesc(u,v){if(u==null||v==null)return '–';const sp=Math.hypot(u,v);if(sp<0.5)return '静穏';
   const d=(Math.atan2(-u,-v)*180/Math.PI+360)%360;return `${DIR16[Math.round(d/22.5)%16]} ${Math.round(sp)}m/s`}
+// 見ている時刻（tkey＋tm分）がその組の時刻の並びのどこにあるか → [番号, 次までの割合]。外なら null。
+// 組ごとに間隔が違ってよい（全国・地方は1時間ごと、広域は3時間ごと）
+const tmin=t=>Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10),+t.slice(11,13))/60000;
+function where(d){
+  if(!tkey)return null;const T=d.D.tm||(d.D.tm=d.D.times.map(tmin)),t=tmin(tkey)+tm;
+  if(t<T[0])return t>=T[0]-360?[0,0]:null; // 広域は予報の始まりが少し後（GFS の発表時刻）。6時間以内なら最初の絵で埋める
+  if(t>T[T.length-1])return null;let k=0;while(k+1<T.length&&T[k+1]<=t)k++;
+  return [k,k+1<T.length?(t-T[k])/(T[k+1]-T[k]):0];
+}
 // 格子の値を任意の点で読む（双線形）
 function at(a,lat,lon){
   if(!a)return null;
@@ -586,12 +611,12 @@ function refreshFocus(){prepF();buildStrip();summary();schedule()}
 
 // ---------- 見ている範囲（拡大縮小） ----------
 // 中心の経度・緯度と、横幅に入る経度の幅（span）で持つ。asp＝縦横比（地方ボタンで決まり、拡大縮小では変えない）
-const JP=REGIONS.jp,MINSPAN=1.2,MAXSPAN=JP.e-JP.w+1;
-function regView(k){const r=REGIONS[k],lat=(r.s+r.n)/2;return {lon:(r.w+r.e)/2,lat,span:r.e-r.w,asp:(r.n-r.s)/((r.e-r.w)*Math.cos(lat*Math.PI/180))}}
+const JP=REGIONS.jp,MINSPAN=1.2,MAXSPAN=WIDE.e-WIDE.w;
+function regView(k){const r=k==='as'?WIDE:REGIONS[k],lat=(r.s+r.n)/2;return {lon:(r.w+r.e)/2,lat,span:r.e-r.w,asp:(r.n-r.s)/((r.e-r.w)*Math.cos(lat*Math.PI/180))}}
 let V=null;
 try{const v=JSON.parse(localStorage.getItem(VIEWK)||'null');if(v&&[v.lon,v.lat,v.span,v.asp].every(Number.isFinite))V=v}catch(e){}
 if(!V){let r=null;try{r=localStorage.getItem(OLDREGK)}catch(e){}V=regView(REGIONS[r]?r:F.ar)} // 前の版の「地域」の保存を引き継ぐ
-function clampV(){V.span=Math.max(MINSPAN,Math.min(MAXSPAN,V.span));V.lon=Math.max(JP.w,Math.min(JP.e,V.lon));V.lat=Math.max(JP.s,Math.min(JP.n,V.lat));V.asp=Math.max(.5,Math.min(1.3,V.asp))}
+function clampV(){V.span=Math.max(MINSPAN,Math.min(MAXSPAN,V.span));V.lon=Math.max(WIDE.w,Math.min(WIDE.e,V.lon));V.lat=Math.max(WIDE.s,Math.min(WIDE.n,V.lat));V.asp=Math.max(.5,Math.min(1.3,V.asp))}
 clampV();
 let saveT=0;const saveView=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(VIEWK,JSON.stringify(V))}catch(e){}},400)};
 const cv=$('map'),ctx=cv.getContext('2d');
@@ -640,8 +665,9 @@ function paint(g,Gx,colorAt){
   ctx.imageSmoothingEnabled=true;ctx.drawImage(off,x0-cw/2,y0-ch/2,x1-x0+cw,y1-y0+ch);
 }
 // 切り抜き：['in',矩形]＝その中だけ、['out',矩形]＝その外だけ
-function clipTo(c){if(!c)return;const [x,y,w,h]=c[1];ctx.beginPath();if(c[0]==='in'){ctx.rect(x,y,w,h);ctx.clip()}else{ctx.rect(0,0,W,H);ctx.rect(x,y,w,h);ctx.clip('evenodd')}}
-const inClip=(c,x,y)=>{if(!c)return true;const [a,b,w,h]=c[1],i=x>=a&&x<=a+w&&y>=b&&y<=b+h;return c[0]==='in'?i:!i};
+// 切り抜きはいくつでも重ねられる（全国＝広域の内側かつ地方の外側、など）
+function clipTo(c){if(!c)return;for(const [o,[x,y,w,h]] of c){ctx.beginPath();if(o==='in'){ctx.rect(x,y,w,h);ctx.clip()}else{ctx.rect(0,0,W,H);ctx.rect(x,y,w,h);ctx.clip('evenodd')}}}
+const inClip=(c,x,y)=>!c||c.every(([o,[a,b,w,h]])=>{const i=x>=a&&x<=a+w&&y>=b&&y<=b+h;return o==='in'?i:!i});
 const g2px=(Gx,u)=>p=>[X(Gx.w+p[0]*Gx.st/u),Y(Gx.s+p[1]*Gx.st/u)];
 const JPG=()=>ds('jp').G;
 
@@ -653,15 +679,20 @@ function draw(){
   ctx.fillStyle='#dfe9f3';ctx.fillRect(0,0,W,H);
   const ok=pickOverlay();if(ok&&!ds(ok).D)ensure(ok).then(schedule,()=>{});
   OV=ok;regUI();
-  const jp=DS.jp&&DS.jp.D?DS.jp:null,ov=ok&&ds(ok).D?ds(ok):null;
+  const jp=DS.jp&&DS.jp.D?DS.jp:null,ov=ok&&ds(ok).D?ds(ok):null,wd=ds('as').D?ds('as'):null;
   const rect=d=>{const x0=Math.round(X(d.G.w)),y0=Math.round(Y(d.G.n));return [x0,y0,Math.round(X(d.G.e))-x0,Math.round(Y(d.G.s))-y0]}; // 整数の画素に揃える（内と外の切り抜きの縁が半端だと、境目に細い筋が出る）
-  // 層：全国を下に（地方の範囲の外だけ）、地方を上に（範囲の中だけ）。全国がまだ無ければ地方だけ
+  // 層：広域（全国の範囲の外だけ）→ 全国（地方の範囲の外だけ）→ 地方（範囲の中だけ）。無い組は飛ばす
   const layers=[];
-  if(jp)layers.push({d:jp,clip:ov?['out',rect(ov)]:null});
-  if(ov)layers.push({d:ov,clip:jp?['in',rect(ov)]:null});
-  for(const L of layers){L.k=L.d.D.times.indexOf(tkey);use(L.d);L.f=L.k>=0?frameAt(L.k,tm):null}
-  if(layers.length===2&&layers[0].f&&layers[1].f)layers[1].f=seam(ov,tm?layers[1].k+':'+tm:layers[1].k,layers[1].f,jp,layers[0].f); // 地方の縁を全国につなぐ
-  if(!layers.length){use(ds('jp'));coast('land')}
+  // 見ている範囲が全国の枠をはみ出すときだけ広域を描く（無ければ陸だけ）。はみ出さないなら描かずに軽くする
+  if(!jp||LON(0)<JP.w||LON(W)>JP.e||LAT(0)>JP.n||LAT(H)<JP.s)layers.push({d:ds('as'),clip:jp?[['out',rect(jp)]]:null});
+  if(jp){const c=[];if(layers.length)c.push(['in',rect(jp)]);if(ov)c.push(['out',rect(ov)]);layers.push({d:jp,clip:c.length?c:null})} // 広域を描くときは全国を枠の中に閉じ込める（海岸線の塗りが二重にならないよう）
+  if(ov)layers.push({d:ov,clip:jp?[['in',rect(ov)]]:null});
+  for(const L of layers){if(!L.d.D){L.f=null;continue}use(L.d);const q=where(L.d);L.k=q?q[0]:-1;L.f=q?frameAt(q[0],q[1]):null}
+  // 縁をなめらかにつなぐ：全国の縁を広域へ、地方の縁を全国へ（つないだ全国にさらにつなぐ）
+  const tk=L=>L.k+':'+tm;
+  const lw=layers.find(L=>L.d===wd&&L.f),lj=layers.find(L=>L.d===jp&&L.f),lo=layers.find(L=>L.d===ov&&L.f);
+  if(lw&&lj)lj.f=seam(jp,tk(lj)+'w'+wd.D.at,lj.f,wd,lw.f);
+  if(lj&&lo)lo.f=seam(ov,tk(lo)+(lw?'w'+wd.D.at:''),lo.f,jp,lj.f);
   // 1) 色の面と陸
   let anySD=false;
   for(const L of layers){
@@ -696,8 +727,8 @@ function draw(){
     ctx.setLineDash([]);
   };
   for(const L of layers){if(!L.f)continue;use(L.d);ctx.save();clipTo(L.clip);const f=L.f,cvt=g2px(G,UP);
-    // 全国・地方とも2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく細い破線にする
-    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)v%4?stroke(lines,cvt,'rgb(30 30 30/.45)',0.8,[5,4]):stroke(lines,cvt,'rgb(30 30 30/.8)',v%20===0?2:1.1); // 2hPaの補助線は細く淡く
+    // 2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく細い破線にし、全国より引いたときは省く（4hPaごと＝天気図と同じ）
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%4&&V.span>30)continue;else v%4?stroke(lines,cvt,'rgb(30 30 30/.45)',0.8,[5,4]):stroke(lines,cvt,'rgb(30 30 30/.8)',v%20===0?2:1.1); // 2hPaの補助線は細く淡く
     if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
     if(lay.wl==='up'&&f.U8)arrows(f.U8,f.V8,30);else if(lay.wl==='sfc'&&f.U10)arrows(f.U10,f.V10,15);
     ctx.restore()}
@@ -896,8 +927,8 @@ fmUI();
 $('reload').addEventListener('click',()=>{$('err').textContent='';for(const k of Object.keys(DS))if(DS[k].D)ensure(k,true).then(d=>{if(d===fds())refreshFocus();else schedule()},()=>{})});
 
 // 地域：その範囲へ飛ぶ。いま重ねている地方（無ければ全国）を押された状態にする
-$('reg').innerHTML=Object.entries(REGIONS).map(([k,r])=>`<button data-r="${k}">${esc(r.name)}</button>`).join('');
-function regUI(){const on=OV||(V.span>=MAXSPAN*.7?'jp':'');for(const b of $('reg').children)b.setAttribute('aria-pressed',b.dataset.r===on)}
+$('reg').innerHTML=[['as',WIDE],...Object.entries(REGIONS)].map(([k,r])=>`<button data-r="${k}">${esc(r.name)}</button>`).join('');
+function regUI(){const jw=JP.e-JP.w,on=OV||(V.span>=MAXSPAN*.7?'as':V.span>=jw*.7&&V.span<=jw*1.3?'jp':'');for(const b of $('reg').children)b.setAttribute('aria-pressed',b.dataset.r===on)}
 function jump(k){V=regView(k);clampV();closeCard();saveView();schedule()}
 $('reg').addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(b)jump(b.dataset.r)});
 
@@ -917,6 +948,7 @@ function initT(){if(tkey)return;const T=times(),nk=nowKey();tkey=T[0];T.forEach(
 schedule();
 ensure(F.ar).then(()=>{initT();refreshFocus()},()=>{});
 ensure('jp').then(()=>{initT();if(!ds(F.ar).D)refreshFocus();else schedule()},()=>{});
+ensureWide();
 loadSST();loadSki();
 }
 </script>

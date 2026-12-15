@@ -40,6 +40,16 @@ jobs:
       - name: 予報を取得
         run: node tools/fetch-data.js _site/data data/history
 
+      # 広域の天気図（GFS）。Open-Meteo を使わないので回数の枠に関係しない。GRIB2 を読むのに eccodes が要る
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 広域の天気図を取得
+        continue-on-error: true
+        run: |
+          pip install --quiet eccodes numpy
+          python3 tools/fetch-wide.py _site/data
+
       - name: 履歴CSVをコミット
         run: |
           if [ -n "$(git status --porcelain data/history)" ]; then

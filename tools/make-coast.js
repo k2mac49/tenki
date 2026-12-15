@@ -6,7 +6,7 @@
 // 範囲は common.js の REGIONS から取る。地図の表示範囲より広めに切り抜くことで、
 // 切り口の直線が画面の外に出て描かれずに済む。
 const fs = require('fs');
-const { REGIONS } = require('../common.js');
+const { REGIONS, WIDE } = require('../common.js');
 
 // Sutherland–Hodgman で多角形を矩形に切り抜く
 function clip(ring, B) {
@@ -73,11 +73,12 @@ function coast(gj, B, tol, minA) {
 if (require.main === module) {
   const g10 = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
   const out = {};
-  for (const [k, G] of Object.entries(REGIONS)) {
+  for (const [k, G] of [...Object.entries(REGIONS), ['as', WIDE]]) {
     const m = k === 'jp' ? 2 : 1, B = { w: G.w - m, e: G.e + m, s: G.s - m, n: G.n + m };
     // 全国は粗く間引き、与那国・波照間・大東諸島が残る大きさまで拾う。
     // 拡大は細かく間引く。沖縄は小さな島が主役なので、さらに小さい島まで残す
-    out[k] = k === 'jp' ? coast(g10, B, 0.02, 0.0003) : coast(g10, B, 0.006, k === 'ok' ? 0.00005 : 0.0004);
+    // 広域（as）は大陸まで入るので、さらに粗く間引き、小さな島は落とす
+    out[k] = k === 'as' ? coast(g10, B, 0.06, 0.02) : k === 'jp' ? coast(g10, B, 0.02, 0.0003) : coast(g10, B, 0.006, k === 'ok' ? 0.00005 : 0.0004);
     process.stderr.write(`${k}: rings=${out[k].length} points=${out[k].reduce((a, r) => a + r.length / 2, 0)}\n`);
   }
   process.stdout.write('// tools/make-coast.js の出力（手で直さない）。Natural Earth（パブリックドメイン）を切り抜き・間引いたもの\n');
