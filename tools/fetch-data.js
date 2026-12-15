@@ -4,19 +4,22 @@
 //
 // 使い方：node tools/fetch-data.js 出力先 履歴の置き場
 //   例）node tools/fetch-data.js _site/data data/history
-// 出力：ski.json（降雪ボード・50か所）、map-<地域>.json（地図・7枚）
+// 出力：ski.json（降雪ボード・50か所）、map-<地域>.json（地図・7枚）、sst.json（海水温・全国の格子・1日1回）
 // 履歴：履歴の置き場/YYYY-MM.csv に、1日1回（日本時間5時以降の最初の実行）50か所の予報の要約を足す
 //
 // 回数の配分（1回の実行）：スキー場 約150回（40日分は3回ぶんに数えられる）＋地図 1,750回。
 // 3時間ごとに全部取ると1日1万回を超えるので、地図は公開中のものが5.5時間より新しければ使い回す
 // （＝地図は約6時間ごと、スキー場は3時間ごと。1日あわせて約8,200回）。
+// 海水温は別の窓口（Marine API）で、全国の格子644点を1日1回（約20時間ごと）。ゆっくりしか変わらないため。
 //
 // 環境変数 OM_BASE で問い合わせ先を、PREV_BASE で公開中のファイルの置き場を差し替えられる（試験用）
 const fs = require('fs');
 const path = require('path');
-const { RESORTS, REGIONS, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, SKI_HOURLY } = require('../common.js');
+const { RESORTS, REGIONS, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, SKI_HOURLY, WX } = require('../common.js');
 
 const OM = process.env.OM_BASE || 'https://api.open-meteo.com/v1/forecast';
+const MARINE = process.env.MARINE_BASE || 'https://marine-api.open-meteo.com/v1/marine';
+const SST_REUSE = 20 * 3600e3;
 const PREV = process.env.PREV_BASE || 'https://k2mac49.github.io/tenki/data/';
 const [, , OUT = '_site/data', HIST = 'data/history'] = process.argv;
 const MAP_REUSE = 5.5 * 3600e3;
@@ -40,8 +43,8 @@ async function budget(n) {
 
 // 1回の問い合わせ。429（回数制限）なら65秒待って2回まで取り直す。
 // Actions の実行機は他の利用者と IP を共有していることがあり、こちらに覚えがなくても制限にかかりうるため
-async function om(params, weight) {
-  const url = OM + '?' + new URLSearchParams(params);
+async function om(params, weight, base = OM) {
+  const url = base + '?' + new URLSearchParams(params);
   for (let t = 0; ; t++) {
     await budget(weight);
     const r = await fetch(url);
@@ -64,6 +67,25 @@ async function grid(G) {
     }, c.length));
   }
   return pack(locs, G);
+}
+
+// 海水温：全国の格子で、今日（日本時間）の平均。陸の点は null で返ってくる（ページは海だけ塗る）
+async function sst() {
+  const G = REGIONS.jp, { pts } = gridOf(G), v = [];
+  for (let k = 0; k < pts.length; k += 90) {
+    const c = pts.slice(k, k + 90);
+    const res = await om({
+      latitude: c.map(p => p[0]).join(','), longitude: c.map(p => p[1]).join(','),
+      hourly: 'sea_surface_temperature', timezone: 'Asia/Tokyo', forecast_days: '1',
+    }, c.length, MARINE);
+    for (const l of res) {
+      const a = ((l.hourly && l.hourly.sea_surface_temperature) || []).filter(x => x != null);
+      v.push(a.length ? r1(a.reduce((s, x) => s + x, 0) / a.length) : null);
+    }
+  }
+  const n = v.filter(x => x != null).length;
+  if (!n) throw new Error('海水温がどの点にも無い');
+  return { at: Date.now(), key: gkey(G), day: ymd(jstNow()), v, n };
 }
 
 // ---------- 日本時間の日付 ----------
@@ -132,8 +154,8 @@ async function prev(name) {
 
 // ---------- 履歴CSV ----------
 const csvCell = v => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-// 積雪cm は後から足した列（2026-12-15）。それより前の行は空になる
-const HEAD = ['取得日', '地点', '対象日', '何日先', '降雪cm', '降水mm', '最高気温', '最低気温', '850hPa最低', '最大突風m/s', '積雪cm'];
+// 積雪cm・天気 は後から足した列（2026-12-15）。それより前の行は空になる。天気はことば（晴れ・雪など）
+const HEAD = ['取得日', '地点', '対象日', '何日先', '降雪cm', '降水mm', '最高気温', '最低気温', '850hPa最低', '最大突風m/s', '積雪cm', '天気'];
 
 function history(sk) {
   const now = jstNow(), today = ymd(now);
@@ -156,7 +178,7 @@ function history(sk) {
       const lead = Math.round((Date.parse(day) - Date.parse(today)) / 864e5);
       if (lead < -1) return; // 昨日（−1日：答え合わせ用のモデルの再計算値）から9日先まで
       rows.push([today, sk.names[i], day, lead, D.snowfall_sum[k], D.precipitation_sum[k], D.temperature_2m_max[k],
-        D.temperature_2m_min[k], D.t850min[k], D.wind_gusts_10m_max[k], D.sdmax[k]]);
+        D.temperature_2m_min[k], D.t850min[k], D.wind_gusts_10m_max[k], D.sdmax[k], D.weather_code ? WX(D.weather_code[k])[1] || null : null]);
     });
   });
   // 新しいファイルは BOM 付きで始める。Windows の Excel で開いたとき地点名が文字化けしないように
@@ -190,6 +212,15 @@ function history(sk) {
     catch (e) {
       failed++; log(`  失敗：${e.message}。公開中のファイルを引き継ぐ`);
       if (p) write(name, p); else log('  公開中のファイルも無いので書かない');
+    }
+  }
+  // 海水温（約20時間ごと）
+  {
+    const p = await prev('sst.json');
+    if (p && p.key === gkey(REGIONS.jp) && Date.now() - p.at < SST_REUSE) { write('sst.json', p); log(`sst.json：公開中のもの（${Math.round((Date.now() - p.at) / 3600e3)}時間前）を使い回す`); }
+    else {
+      try { log('sst.json を取得'); const d = await sst(); write('sst.json', d); log(`  海水温：値のある点 ${d.n}/${d.v.length}`); }
+      catch (e) { failed++; log(`  失敗：${e.message}。公開中のファイルを引き継ぐ`); if (p) write('sst.json', p); }
     }
   }
   log(failed ? `${failed} 件取れなかった` : 'すべて済み');

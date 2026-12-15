@@ -17,7 +17,7 @@ button,a.btn{font:inherit;padding:8px 16px;min-height:44px;min-width:44px;border
 button:focus-visible,a.btn:focus-visible,input:focus-visible{outline:2px solid rgb(var(--snow));outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 #head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
-#head .bar{display:flex;gap:8px;flex-wrap:wrap}
+#head .hb{display:flex;gap:8px;flex-wrap:wrap} /* 目盛りの .bar（高さ14px）と名前を分ける。同じだとボタンが潰れて下の文と重なっていた */
 #find{font-size:clamp(16px,2.4vw,20px);font-weight:600;margin:12px 0}
 #find b{color:rgb(var(--snow))}
 #err{color:var(--acc);font-weight:600}
@@ -37,7 +37,26 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 #lay{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 @media(min-width:1000px){#lay{grid-template-columns:minmax(0,760px) minmax(0,1fr);align-items:start}}
 #wrap{position:relative;padding:0;overflow:hidden}
-#map{display:block;width:100%;touch-action:manipulation}
+#map{display:block;width:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.grab{cursor:grabbing}
+/* 拡大縮小のボタン（地図の右上） */
+#zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px;z-index:2}
+#zoom button{width:44px;height:44px;padding:0;font-size:22px;font-weight:700;background:rgb(255 255 255/.92);color:#111;border-color:#bbb}
+/* スキー場のカード（点をタップ） */
+#card{position:absolute;z-index:3;width:min(320px,calc(100% - 8px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgb(0 0 0/.25);padding:10px;font-size:13px}
+#card .ch{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding-right:40px;position:relative}
+#card .ch b{font-size:16px}
+#card .x{position:absolute;right:-6px;top:-6px;width:40px;height:40px;min-height:40px;padding:0;border:0;background:none;font-size:20px}
+#card table{width:100%;border-collapse:collapse;margin-top:6px}
+#card th,#card td{padding:3px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+#card th:first-child,#card td:first-child,#card td:nth-child(2){text-align:left}
+#card tr.past{opacity:.55}
+#card tr.on{font-weight:700}
+#card .ic{font-size:17px;margin-right:4px}
+#card .wt{font-size:12px;color:var(--sub)}
+#card .cb{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px}
+#card .cb button,#card .cb .btn{min-height:40px;padding:4px 12px;font-size:13px}
+[hidden]{display:none!important}
 #now{font-size:clamp(18px,2.6vw,24px);font-weight:700;margin:0 0 4px}
 #now .v{color:rgb(var(--snow))}
 #ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
@@ -69,7 +88,7 @@ details{margin-top:28px}
     <h1>上空の寒気と気圧配置</h1>
     <div class="sub" id="stamp">取得中…</div>
   </div>
-  <div class="bar">
+  <div class="hb">
     <a class="btn" href="ski-board.html">降雪ボードへ</a>
     <button id="reload">再取得</button>
   </div>
@@ -80,12 +99,14 @@ details{margin-top:28px}
   <div class="row"><span class="segl">地域</span><span id="reg" class="chips" role="group" aria-label="地域"></span></div>
   <div class="row">
     <span class="segl">注目のゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select>
-    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="off">なし</button></span>
+    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
   </div>
 </div>
 
 <div id="lay">
-  <div class="card" id="wrap"><canvas id="map" aria-label="850hPa気温・降水と等圧線の地図"></canvas></div>
+  <div class="card" id="wrap"><canvas id="map" aria-label="850hPa気温・降水と等圧線の地図。ドラッグで移動、ホイールや2本指で拡大縮小、スキー場の点をタップで天気"></canvas>
+    <div id="zoom"><button id="zin" aria-label="拡大">＋</button><button id="zout" aria-label="縮小">−</button></div>
+    <div id="card" hidden></div></div>
   <div>
     <div id="now">–</div>
     <div class="sub" id="nows"></div>
@@ -104,31 +125,38 @@ details{margin-top:28px}
     <div id="strip3" class="strip" role="list"></div>
     <div id="days"></div>
     <div class="sub" id="fsub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今</div>
+    <div class="sub" style="margin-top:6px">地図：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄ると、その地方の細かいデータに切り替わる。スキー場の点をタップすると天気が出る</div>
 
     <div class="chk">
       <label><input type="checkbox" id="L_cold" checked>−6℃／−12℃の線</label>
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
       <label><input type="checkbox" id="L_hl" checked>高・低</label>
+      <label><input type="checkbox" id="L_bd" checked>県境・地方の境目</label>
     </div>
 
     <h2>目盛り</h2>
-    <div class="sl">上空1500m付近の気温（℃）</div>
+    <div data-leg="cold"><div class="sl">上空1500m付近の気温（℃）</div>
     <div id="cbar" class="bar"></div>
-    <div id="cnum" class="num"></div>
-    <div class="sl">雪（3時間の降雪量 cm）</div>
+    <div id="cnum" class="num"></div></div>
+    <div data-leg="pcp"><div class="sl">雪（3時間の降雪量 cm）</div>
     <div id="sbar" class="bar"></div>
     <div id="snum" class="num"></div>
     <div class="sl">雨（3時間の降水量 mm）</div>
     <div id="rbar" class="bar"></div>
-    <div id="rnum" class="num"></div>
-    <div class="sl">積雪（地面に積もっている深さ cm）</div>
+    <div id="rnum" class="num"></div></div>
+    <div data-leg="sd"><div class="sl">積雪（地面に積もっている深さ cm）</div>
     <div id="dbar" class="bar"></div>
-    <div id="dnum" class="num"></div>
+    <div id="dnum" class="num"></div></div>
+    <div data-leg="sst"><div class="sl">海水温（℃・その日の平均。白い線は2℃ごと）</div>
+    <div id="tbar" class="bar"></div>
+    <div id="tnum" class="num"></div></div>
+    <div id="legnone" class="sub">色なし（線と地図だけ）</div>
     <div class="legend">
       <span><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
       <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
-      <span><span class="ln" style="border-top-width:1px;border-color:#333"></span><span id="isotxt">等圧線</span></span>
-      <span>●＝スキー場（全国50か所）、赤い輪＝注目のゲレンデ。地方の地図では名前も出す（重なる所は省く）</span>
+      <span><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線 全国4hPa・地方2hPaごと（20hPaごとに太線、4の倍数でない線は破線）</span>
+      <span><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方の境目　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
+      <span>●＝スキー場（全国50か所）、赤い輪＝注目のゲレンデ。寄ると名前も出す（重なる所は省く）</span>
     </div>
   </div>
 </div>
@@ -138,7 +166,11 @@ details{margin-top:28px}
 <ul class="sub">
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
     それが無いか13時間より古いときだけ、この端末から直接取りに行く。図は3時間ごと。</li>
-  <li>格子の間隔は、全国＝1°（沖縄・大東諸島まで含む644点）、地方＝0.4°（沖縄だけ海が広いので0.5°）。</li>
+  <li>格子の間隔は、全国＝1°（沖縄・大東諸島まで含む644点）、地方＝0.4°（沖縄だけ海が広いので0.5°）。
+    寄って見ている範囲の半分以上が地方に入ると、その地方の細かい格子を重ねる（範囲の外は全国の格子のまま）。</li>
+  <li>海水温は Open-Meteo の海洋API（Marine）。全国の格子（1°）で、その日の平均を1日1回取る。時刻を動かしても変わらない。
+    格子が粗いので、湾の中や海岸すれすれの値は大まか。黒潮・対馬暖流と寒流の境目のような大きな流れを見る用途。</li>
+  <li>スキー場の天気マークは、その日の代表的な天気（WMOの天気コード）。雪の降り方の強弱までは表さない。</li>
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
   <li>降水は3時間の合計。雪の水換算（1cm≒0.7mm）が雨より多いところを雪の色で塗る。雪雲は地形で局地的に決まるので、
     全国（1°）では大まかな塊にしかならない。降り分けを見るなら地方の地図で。山の上の量は実際より少なく出やすい。</li>
@@ -147,45 +179,53 @@ details{margin-top:28px}
   <li>この端末から直接取るときは、1回で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
     端末で使った回数を数え、上限に近いときは待ってから取りに行く。</li>
   <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
-  <li>スキー場の座標・標高は中腹付近の概略値。地図：Natural Earth（パブリックドメイン）を簡略化（作り方は tools/make-coast.js）。</li>
+  <li>スキー場の座標・標高は中腹付近の概略値。地図：Natural Earth（パブリックドメイン）を簡略化（作り方は tools/make-coast.js、県境は tools/make-borders.js）。</li>
 </ul>
 </details>
 </main>
 
 <script src="common.js"></script>
 <script src="coast.js"></script>
+<script src="borders.js"></script>
 <script>
 {
-// スキー場（RESORTS）と地図の範囲（REGIONS）は common.js、海岸線（COASTS）は coast.js
+// スキー場（RESORTS）と地図の範囲（REGIONS）は common.js、海岸線（COASTS）は coast.js、県境（BORDERS）は borders.js
 const $=id=>document.getElementById(id);
 const pad=n=>String(n).padStart(2,'0');
 const DOW='日月火水木金土';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=v=>v==null?'–':(v<0?'−':'')+Math.abs(Math.round(v));
+const fmt=v=>{if(v==null)return '–';const r=Math.round(v);return (r<0?'−':'')+Math.abs(r)}; // −0.4 を「−0」と出さない
 function lab(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) ${+t.slice(11,13)}時`}
+function md(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`}
 function nowKey(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}T${pad(n.getHours())}:00`}
 
 // 850hPa気温の色。寒いほど青→紫、暖かいほど黄→赤
 const STOPS=[[-30,[74,20,134]],[-18,[59,79,216]],[-12,[79,143,230]],[-6,[143,211,232]],[0,[233,245,240]],[6,[247,228,99]],[12,[244,163,64]],[18,[232,69,44]]];
-function col(v){
-  if(v<=STOPS[0][0])return STOPS[0][1];
-  for(let k=1;k<STOPS.length;k++)if(v<=STOPS[k][0]){const [a,ca]=STOPS[k-1],[b,cb]=STOPS[k],t=(v-a)/(b-a);return ca.map((c,i)=>Math.round(c+(cb[i]-c)*t))}
-  return STOPS[STOPS.length-1][1];
-}
-const css=c=>`rgb(${c.join(' ')})`;
-// 降水の色。雪は白っぽい青→紫、雨は緑→黄→赤（雨雲レーダーに近い並び）。少ない所ほど透かす
-const SNOW=[[0.3,[215,228,255]],[1,[160,190,250]],[3,[95,135,235]],[6,[55,70,200]],[10,[105,40,170]],[15,[185,60,200]]];
-const RAIN=[[0.3,[200,236,180]],[2,[120,205,100]],[5,[245,215,60]],[10,[245,140,40]],[20,[220,40,40]],[40,[150,0,110]]];
 function ramp(st,v){
   if(v<=st[0][0])return st[0][1];
   for(let k=1;k<st.length;k++)if(v<=st[k][0]){const [a,ca]=st[k-1],[b,cb]=st[k],t=(v-a)/(b-a);return ca.map((c,i)=>Math.round(c+(cb[i]-c)*t))}
   return st[st.length-1][1];
 }
+const col=v=>ramp(STOPS,v);
+const css=c=>`rgb(${c.join(' ')})`;
+// 降水の色。雪は白っぽい青→紫、雨は緑→黄→赤（雨雲レーダーに近い並び）。少ない所ほど透かす
+const SNOW=[[0.3,[215,228,255]],[1,[160,190,250]],[3,[95,135,235]],[6,[55,70,200]],[10,[105,40,170]],[15,[185,60,200]]];
+const RAIN=[[0.3,[200,236,180]],[2,[120,205,100]],[5,[245,215,60]],[10,[245,140,40]],[20,[220,40,40]],[40,[150,0,110]]];
 // 雪の水換算が雨より多ければ雪として塗る。0.15未満（目盛りの最小0.3の半分）は塗らない
 function pcol(r,s){
   r=Math.max(0,r||0);s=Math.max(0,s||0);
   const snow=s/0.7>=r,v=snow?s:r;if(v<0.15)return null;
   return [...ramp(snow?SNOW:RAIN,v),Math.round(255*Math.min(.9,.35+.55*v/0.6))];
+}
+// 積雪の色：白→水色→青→紫。1cm未満は塗らない
+const SDC=[[1,[235,242,250]],[10,[190,220,245]],[30,[120,175,235]],[50,[70,120,220]],[100,[60,60,190]],[200,[120,40,170]],[300,[200,60,190]]];
+function dcol(v){if(v==null||v<1)return null;return [...ramp(SDC,v),Math.round(255*Math.min(.92,.5+.42*v/30))]}
+// 海水温の色：冷たい青→緑→黄→暖かい赤
+const STT=[[0,[45,40,140]],[5,[45,95,205]],[10,[55,165,220]],[15,[95,200,165]],[20,[225,220,95]],[25,[245,150,55]],[30,[205,40,45]]];
+const tcol=v=>v==null?null:ramp(STT,v);
+function pdesc(r,s){
+  const a=[];if(s>=0.5)a.push(`雪 ${Math.round(s*10)/10}cm`);if(r>=0.5)a.push(`雨 ${Math.round(r*10)/10}mm`);
+  return a.length?a.join('＋'):(r>0.1||s>0.1)?'ごく弱い降水':'降水なし';
 }
 // null のマスを、上下左右に値のあるマスの平均で埋める（数回で届かない所は0）
 function fillNull(src,nx,ny){
@@ -197,41 +237,38 @@ function fillNull(src,nx,ny){
     a=b;if(!left)break}
   return a.map(v=>v==null?0:v);
 }
-// 積雪の色：白→水色→青→紫。1cm未満は塗らない
-const SDC=[[1,[235,242,250]],[10,[190,220,245]],[30,[120,175,235]],[50,[70,120,220]],[100,[60,60,190]],[200,[120,40,170]],[300,[200,60,190]]];
-function dcol(v){if(v==null||v<1)return null;return [...ramp(SDC,v),Math.round(255*Math.min(.92,.5+.42*v/30))]}
-function pdesc(r,s){
-  const a=[];if(s>=0.5)a.push(`雪 ${Math.round(s*10)/10}cm`);if(r>=0.5)a.push(`雨 ${Math.round(r*10)/10}mm`);
-  return a.length?a.join('＋'):(r>0.1||s>0.1)?'ごく弱い降水':'降水なし';
-}
 
-
-let RK,G,NX,NY,UP;
-function setReg(k){RK=REGIONS[k]?k:'jp';G={...REGIONS[RK],coast:(window.COASTS||{})[RK]||[]};NX=Math.round((G.e-G.w)/G.st)+1;NY=Math.round((G.n-G.s)/G.st)+1;UP=G.up}
-const CACHE='tenki_map_v5_',LAYK='tenki_map_layers',REGK='tenki_map_region',MAXAGE=60*60*1000;
+// ---------- データの組（地域ごと） ----------
+// 拡大縮小に合わせて「全国（粗い）を下に敷き、見ている所が地方の範囲に入ったらその地方（細かい）を上に重ねる」。
+// 地方ボタンは「その範囲へ飛ぶ」ボタン。計算の関数（frame/at/extrema）は下の G・NX… を読むので、使う組を use() で切り替える
+const CACHE='tenki_map_v5_',LAYK='tenki_map_layers',VIEWK='tenki_map_view',OLDREGK='tenki_map_region',MAXAGE=60*60*1000;
 // 形式の違う古い保存分を消す（v1＝地域切替前、v2＝降水なし、v3＝全国が沖縄を含まない範囲、v4＝積雪なし）
 try{for(const k of Object.keys(localStorage))if(/^tenki_map_v[1-4]/.test(k))localStorage.removeItem(k)}catch(e){}
+function mkDS(k){const G={...REGIONS[k],coast:(window.COASTS||{})[k]||[]};
+  return {k,G,NX:Math.round((G.e-G.w)/G.st)+1,NY:Math.round((G.n-G.s)/G.st)+1,UP:G.up,D:null,memo:new Map(),src:null,p:null}}
+const DS={};
+const ds=k=>DS[k]||(DS[k]=mkDS(k));
+let G,NX,NY,UP,D,memo;
+function use(d){G=d.G;NX=d.NX;NY=d.NY;UP=d.UP;D=d.D;memo=d.memo}
+use(ds('jp'));
 
 // 注目のゲレンデ（降雪ボードと共有。common.js の loadPick/savePick）
 const pick=loadPick();
 const byName=n=>RESORTS.find(r=>r.n===n)||RESORTS[0];
 let F=byName(pick.focus);
+// 注目のゲレンデの推移は、その地方の細かいデータで出す（まだ無ければ全国）。時刻の目盛りもこの組を基準にする
+const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
+const times=()=>{const d=fds();return d?d.D.times:[]};
 
-let D=null,cur=0,timer=null,memo=new Map(),seq=0;
-{let r=null;try{r=localStorage.getItem(REGK)}catch(e){}setReg(r||F.ar)}
-
-// fm＝地図の色（cold＝寒気、pcp＝降水、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'cold',cold:1,isob:1,hl:1};
-const CHK=['cold','isob','hl'];
+// fm＝地図の色（cold＝寒気、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
+let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1};
+const CHK=['cold','isob','hl','bd'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
-if(!['cold','pcp','sd','off'].includes(lay.fm))lay.fm='cold';
+if(!['cold','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
 const saveLay=()=>{try{localStorage.setItem(LAYK,JSON.stringify(lay))}catch(_){}};
 
 // ---------- 取得 ----------
-const pts=()=>gridOf(G).pts;
-const key=()=>gkey(G);
-
 // Open-Meteo の回数を端末で数え、上限の手前で待つ（制限にかかってから謝るより、かからないほうがよい）
 // 同じ端末の別タブ・別ページも数えられるよう localStorage に置く。上限は余裕を見て少し低めにする
 const CALLK='tenki_om_calls',LIM=[[60e3,540],[3600e3,4500]];
@@ -245,9 +282,9 @@ function waitMs(n){
   }
   return w;
 }
-async function waitBudget(n,my){
+async function waitBudget(n){
   for(;;){
-    const w=waitMs(n);if(w<=0)return true;if(my!==seq)return false;
+    const w=waitMs(n);if(w<=0)return;
     $('stamp').textContent=`回数制限を避けるため、あと${Math.ceil(w/1000)}秒待ってから取得…`;
     await new Promise(r=>setTimeout(r,Math.min(w,1000)));
   }
@@ -263,47 +300,62 @@ async function getChunk(c){
     const e=new Error(j&&j.reason?j.reason:'HTTP '+r.status);e.status=r.status;throw e}
   return Array.isArray(j)?j:[j];
 }
-// この端末から直接取る（サイトのファイルが無いか古いときだけ）。
-// 全国は644点あり1分の上限を超えるので、90点ずつ回数を確かめながら順に取る
-async function fetchAll(my){
-  const P0=pts(),locs=[];
-  for(let k=0;k<P0.length;k+=90){
-    const c=P0.slice(k,k+90);
-    if(!await waitBudget(c.length,my))return null;
-    $('stamp').textContent=`この端末から取得中…（${k+c.length}/${P0.length}点）`;
-    locs.push(...await getChunk(c));
-  }
-  return pack(locs,G);
+// この端末から直接取る（サイトのファイルが無いか古いときだけ）。90点ずつ回数を確かめながら順に取る。
+// 複数の地域を同時に取りに行くと回数の勘定がずれるので、1つずつ順番にする
+let lock=Promise.resolve();
+function fetchAll(d){
+  const job=async()=>{
+    const P0=gridOf(d.G).pts,locs=[];
+    for(let k=0;k<P0.length;k+=90){
+      const c=P0.slice(k,k+90);
+      await waitBudget(c.length);
+      $('stamp').textContent=`${d.G.name}をこの端末から取得中…（${k+c.length}/${P0.length}点）`;
+      locs.push(...await getChunk(c));
+    }
+    return pack(locs,d.G);
+  };
+  const p=lock.then(job,job);lock=p.catch(()=>{});return p;
 }
 // Actions が置くファイル。格子の定義（key）が違うもの・古すぎるものは使わない
 // 地図は約6時間ごとの更新で、Actions の定期実行は遅れることもあるので13時間まで待つ
 const STALE=13*3600e3;
-async function fromSite(){
-  try{const r=await fetch(`data/map-${RK}.json`,{cache:'no-cache'});if(!r.ok)return null;
-    const d=await r.json();return d&&d.key===key()&&Date.now()-d.at<STALE?d:null}catch(e){return null} // file:// で開いたときもここで外れる
+async function fromSite(d){
+  try{const r=await fetch(`data/map-${d.k}.json`,{cache:'no-cache'});if(!r.ok)return null;
+    const x=await r.json();return x&&x.key===gkey(d.G)&&Date.now()-x.at<STALE?x:null}catch(e){return null} // file:// で開いたときもここで外れる
 }
-// keep＝取り直した後も同じ時刻を見続けるための時刻文字列
-async function load(force,keep){
-  $('err').textContent='';$('stamp').textContent='取得中…';stop();
-  const my=++seq,rk=RK; // 取得中に地域を切り替えられたら、古い結果は捨てる
-  let d=await fromSite(),cached=false,site=!!d;
-  if(my!==seq)return;
-  if(!d&&!force){try{const c=JSON.parse(localStorage.getItem(CACHE+rk)||'null');if(c&&c.key===key()&&Date.now()-c.at<MAXAGE){d=c;cached=true}}catch(e){}}
-  try{
-    if(!d){d=await fetchAll(my);if(my!==seq||!d)return;try{localStorage.setItem(CACHE+rk,JSON.stringify(d))}catch(e){}}
-  }catch(e){
-    if(my!==seq)return;
-    $('stamp').textContent='取得失敗';
-    $('err').textContent=(e.status===429?`Open-Meteo の回数制限にかかった（${e.message}）。1分ほど待ってから再取得。`:'予報を取得できなかった（'+e.message+'）。ネット接続を確認。');
-    return;
-  }
-  D=d;memo=new Map();
-  const t=new Date(d.at);
-  $('stamp').textContent=`${G.name} ・ ${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${site?'（自動）':cached?'（保存分）':'（この端末から）'} ・ 今後10日・3時間ごと`;
-  const nk=nowKey();cur=0;D.times.forEach((x,i)=>{if(x<=nk)cur=i});
-  if(keep&&D.times.includes(keep))cur=D.times.indexOf(keep);
-  $('slider').max=D.times.length-1;
-  prepF();buildStrip();summary();draw();
+// その地域のデータを用意する（何度呼んでも1回だけ取りに行く）。force＝端末の保存分を使わない
+function ensure(k,force){
+  const d=ds(k);
+  if(d.p&&!force)return d.p;
+  d.p=(async()=>{
+    let x=await fromSite(d),src=x?'site':null;
+    if(!x&&!force){try{const c=JSON.parse(localStorage.getItem(CACHE+k)||'null');if(c&&c.key===gkey(d.G)&&Date.now()-c.at<MAXAGE){x=c;src='cache'}}catch(e){}}
+    if(!x){x=await fetchAll(d);src='direct';try{localStorage.setItem(CACHE+k,JSON.stringify(x))}catch(e){}}
+    d.D=x;d.memo=new Map();d.src=src;return d;
+  })();
+  d.p.catch(e=>{d.p=null;showErr(e)});
+  return d.p;
+}
+function showErr(e){
+  $('err').textContent=(e.status===429?`Open-Meteo の回数制限にかかった（${e.message}）。1分ほど待ってから再取得。`:'予報を取得できなかった（'+e.message+'）。ネット接続を確認。');
+}
+
+// 海水温（Actions が1日1回置く。全国の格子の、その日の平均）と、スキー場の日別予報（降雪ボードと同じファイル）
+let SST=null,SSTday=null,SKI=null;
+async function loadSST(){
+  try{const r=await fetch('data/sst.json',{cache:'no-cache'});if(!r.ok)return;const x=await r.json();
+    const J=ds('jp');if(!x||x.key!==gkey(J.G)||Date.now()-x.at>3*864e5)return; // 3日より古いものは出さない
+    // 陸の点は null。海だけ塗るので、陸は周りの海の値で埋めてから補間する（海岸近くが薄まらないように）
+    const a=fill(x.v,J.NX,J.NY);if(!a)return;
+    const u=upsample(a,J.NX,J.NY,J.UP);
+    SST={u,iso:[]};for(let L=0;L<=30;L+=2)SST.iso.push({L,lines:contour(u,L)});
+    SSTday=x.day;schedule();
+  }catch(e){}
+}
+async function loadSki(){
+  try{const r=await fetch('data/ski.json',{cache:'no-cache'});if(!r.ok)return;const s=await r.json();
+    if(s&&Array.isArray(s.names)&&JSON.stringify(s.names)===JSON.stringify(RESORTS.map(x=>x.n)))SKI=s;
+  }catch(e){}
 }
 
 // ---------- 格子の処理 ----------
@@ -328,7 +380,7 @@ function upsample(a,nx,ny,f){
   for(let j=0;j<ny;j++)for(let x=0;x<mx;x++){const i=Math.floor(x/f),t=x/f-i;tmp[j*mx+x]=t?cub(g(i-1,j),g(i,j),g(i+1,j),g(i+2,j),t):g(i,j)}
   const h=(x,j)=>tmp[Math.max(0,Math.min(ny-1,j))*mx+x];
   for(let y=0;y<my;y++)for(let x=0;x<mx;x++){const j=Math.floor(y/f),t=y/f-j;out[y*mx+x]=t?cub(h(x,j-1),h(x,j),h(x,j+1),h(x,j+2),t):h(x,j)}
-  return {a:out,nx:mx,ny:my};
+  return {a:out,nx:mx,ny:my,f};
 }
 // マーチングスクエアで等値線を引き、線分をつないで折れ線にする
 // 辺の番号：横の辺(i,j)-(i+1,j)は 2k、縦の辺(i,j)-(i,j+1)は 2k+1（k=j*nx+i）
@@ -356,8 +408,7 @@ function contour(g,L){
   for(const e of adj.keys())if(!seen.has(e))walk(e);          // 残りは閉じた輪
   return lines;
 }
-// 周り±2°（日本付近は±2マス、東北は±8マス）で最大・最小の点を高気圧・低気圧の中心とみなす
-// 東北の0.25°格子で±2マスにすると、ただの起伏まで拾ってしまうため度で決める
+// 周り±2°で最大・最小の点を高気圧・低気圧の中心とみなす（細かい格子でただの起伏まで拾わないよう度で決める）
 function extrema(p){
   const out=[],R=Math.max(2,Math.round(2/G.st));
   for(let j=R;j<NY-R;j++)for(let i=R;i<NX-R;i++){
@@ -384,20 +435,21 @@ function frame(k){
 // 格子の値を任意の点で読む（双線形）
 function at(a,lat,lon){
   if(!a)return null;
-  const x=(lon-G.w)/G.st,y=(lat-G.s)/G.st,i=Math.min(NX-2,Math.floor(x)),j=Math.min(NY-2,Math.floor(y)),u=x-i,v=y-j;
+  const x=(lon-G.w)/G.st,y=(lat-G.s)/G.st,i=Math.max(0,Math.min(NX-2,Math.floor(x))),j=Math.max(0,Math.min(NY-2,Math.floor(y))),u=x-i,v=y-j;
   const g=(ii,jj)=>a[jj*NX+ii];
   return g(i,j)*(1-u)*(1-v)+g(i+1,j)*u*(1-v)+g(i,j+1)*(1-u)*v+g(i+1,j+1)*u*v;
 }
 
-
 // ---------- 注目のゲレンデの推移と要約 ----------
-const inG=r=>r.lat>=G.s&&r.lat<=G.n&&r.lon>=G.w&&r.lon<=G.e;
+let tkey=null; // 見ている時刻（"YYYY-MM-DDTHH:00"）。組ごとに時刻の並びが少し違ってもよいよう、番号でなく時刻で持つ
+const cur=()=>Math.max(0,times().indexOf(tkey));
 let fT=[],fR=[],fS=[],fD=[],fIn=false;
-// その時刻のデータに積雪が1点でもあるか（モデルが積雪を出さないときは全部 null）
+// その組に積雪が1点でもあるか（モデルが積雪を出さないときは全部 null）
 const hasSD=()=>!!D&&!!D.SD&&D.SD.some(r=>r&&r.some(v=>v!=null));
 function prepF(){
-  fIn=!!D&&inG(F);fT=[];fR=[];fS=[];fD=[];
-  if(!fIn)return;
+  const d=fds();fT=[];fR=[];fS=[];fD=[];fIn=!!d;
+  if(!d)return;
+  use(d);
   fT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),F.lat,F.lon));
   const g=(A,k)=>A?Math.max(0,at(fill(A[k],NX,NY),F.lat,F.lon)||0):null;
   fR=D.times.map((_,k)=>g(D.R,k));fS=D.times.map((_,k)=>g(D.S,k));
@@ -407,84 +459,153 @@ function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-
 function summary(){
   const nm=esc(F.n);
   $('fh').textContent=`${F.n}付近の推移`;
-  if(!fIn){
-    $('find').innerHTML=`注目のゲレンデ（${nm}）はこの地図の外。<button id="goF">${esc(REGIONS[F.ar].name)}の地図へ</button>`;
-    $('goF').addEventListener('click',()=>switchReg(F.ar));
-    return;
-  }
-  const nk=nowKey();let mi=-1;
-  fT.forEach((v,k)=>{if(v!=null&&D.times[k]>=nk.slice(0,11)+'00:00'&&(mi<0||v<fT[mi]))mi=k});
+  if(!fIn){$('find').textContent='';return}
+  const T=times(),nk=nowKey();let mi=-1;
+  fT.forEach((v,k)=>{if(v!=null&&T[k]>=nk.slice(0,11)+'00:00'&&(mi<0||v<fT[mi]))mi=k});
   if(mi<0){$('find').textContent='';return}
-  const f12=fT.findIndex((v,k)=>v!=null&&v<=-12&&D.times[k]>=nk);
-  const f6=fT.findIndex((v,k)=>v!=null&&v<=-6&&D.times[k]>=nk);
-  let s=`今後10日で${nm}の上空が最も冷えるのは <b>${lab(D.times[mi])}ごろ（${fmt(fT[mi])}℃）</b>。`;
-  if(f12>=0)s+=` −12℃ を割るのは ${lab(D.times[f12])}ごろから。`;
-  else if(f6>=0)s+=` −12℃ までは届かず、−6℃ を割るのは ${lab(D.times[f6])}ごろから。`;
+  const f12=fT.findIndex((v,k)=>v!=null&&v<=-12&&T[k]>=nk);
+  const f6=fT.findIndex((v,k)=>v!=null&&v<=-6&&T[k]>=nk);
+  let s=`今後10日で${nm}の上空が最も冷えるのは <b>${lab(T[mi])}ごろ（${fmt(fT[mi])}℃）</b>。`;
+  if(f12>=0)s+=` −12℃ を割るのは ${lab(T[f12])}ごろから。`;
+  else if(f6>=0)s+=` −12℃ までは届かず、−6℃ を割るのは ${lab(T[f6])}ごろから。`;
   else s+=' −6℃ を割る時間帯はない。';
   // 雪：格子の値なので山の上より少なめに出る。「いつ」を見る目安
-  if(D.S){
-    let tot=0;fS.forEach((v,k)=>{if(v!=null&&D.times[k]>=nk)tot+=v});
-    const big=fS.findIndex((v,k)=>v!=null&&v>=2&&D.times[k]>=nk);
-    s+=big>=0?` まとまった雪（3時間で2cm以上）は <b>${lab(D.times[big])}ごろから</b>。`:' 3時間で2cm以上の雪はない。';
+  if(fds().D.S){
+    let tot=0;fS.forEach((v,k)=>{if(v!=null&&T[k]>=nk)tot+=v});
+    const big=fS.findIndex((v,k)=>v!=null&&v>=2&&T[k]>=nk);
+    s+=big>=0?` まとまった雪（3時間で2cm以上）は <b>${lab(T[big])}ごろから</b>。`:' 3時間で2cm以上の雪はない。';
     s+=`<span class="sub"> ${nm}付近の今後10日の雪 計${Math.round(tot)}cm（格子の値）</span>`;
   }
   $('find').innerHTML=s;
 }
 function buildStrip(){
-  const nk=nowKey(),n=D.times.length;let ni=-1;D.times.forEach((t,k)=>{if(t<=nk)ni=k});
+  const T=times(),nk=nowKey(),n=T.length;let ni=-1;T.forEach((t,k)=>{if(t<=nk)ni=k});
   const cls=(t,k)=>`${t.endsWith('T00:00')&&k?'d':''}${k===ni?' nw':''}`;
-  $('strip').innerHTML=D.times.map((t,k)=>`<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${fT[k]==null?'transparent':css(col(fT[k]))}" title="${lab(t)} ${fmt(fT[k])}℃"></i>`).join('');
-  $('strip2').innerHTML=D.times.map((t,k)=>{const c=fIn&&D.R?pcol(fR[k],fS[k]):null;
-    return `<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${c?`rgb(${c[0]} ${c[1]} ${c[2]}/${(c[3]/255).toFixed(2)})`:'transparent'}" title="${lab(t)} ${fIn&&D.R?pdesc(fR[k],fS[k]):''}"></i>`}).join('');
-  $('strip3').innerHTML=D.times.map((t,k)=>{const c=fIn&&fD.length?dcol(fD[k]):null;
-    return `<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${c?`rgb(${c[0]} ${c[1]} ${c[2]}/${(c[3]/255).toFixed(2)})`:'transparent'}" title="${lab(t)} ${fIn&&fD.length?'積雪 '+Math.round(fD[k]||0)+'cm':'積雪データなし'}"></i>`}).join('');
-  $('days').innerHTML=D.times.map((t,k)=>t.endsWith('T00:00')?`<span style="left:${k/n*100}%">${+t.slice(5,7)}/${+t.slice(8,10)}</span>`:'').join('');
+  const rgba=c=>c?`rgb(${c[0]} ${c[1]} ${c[2]}/${((c[3]??255)/255).toFixed(2)})`:'transparent';
+  $('strip').innerHTML=T.map((t,k)=>`<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${fT[k]==null?'transparent':css(col(fT[k]))}" title="${lab(t)} ${fmt(fT[k])}℃"></i>`).join('');
+  $('strip2').innerHTML=T.map((t,k)=>`<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${rgba(fR.length?pcol(fR[k],fS[k]):null)}" title="${lab(t)} ${fR.length?pdesc(fR[k],fS[k]):''}"></i>`).join('');
+  $('strip3').innerHTML=T.map((t,k)=>`<i role="listitem" data-k="${k}" class="${cls(t,k)}" style="background:${rgba(fD.length?dcol(fD[k]):null)}" title="${lab(t)} ${fD.length?'積雪 '+Math.round(fD[k]||0)+'cm':'積雪データなし'}"></i>`).join('');
+  $('days').innerHTML=T.map((t,k)=>t.endsWith('T00:00')?`<span style="left:${k/n*100}%">${+t.slice(5,7)}/${+t.slice(8,10)}</span>`:'').join('');
   // 狭い画面ではラベルが重なるので1日おきにする
   const sp=[...$('days').children];if(sp.length>1&&$('days').clientWidth/sp.length<38)sp.forEach((e,i)=>{if(i%2)e.remove()});
-  $('fsub').textContent=fIn?'色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今':`${F.n}はこの地図の外なので、帯は空。時刻の目盛りとしては使える`;
+  $('slider').max=Math.max(0,n-1);
+}
+function refreshFocus(){prepF();buildStrip();summary();schedule()}
+
+// ---------- 見ている範囲（拡大縮小） ----------
+// 中心の経度・緯度と、横幅に入る経度の幅（span）で持つ。asp＝縦横比（地方ボタンで決まり、拡大縮小では変えない）
+const JP=REGIONS.jp,MINSPAN=1.2,MAXSPAN=JP.e-JP.w+1;
+function regView(k){const r=REGIONS[k],lat=(r.s+r.n)/2;return {lon:(r.w+r.e)/2,lat,span:r.e-r.w,asp:(r.n-r.s)/((r.e-r.w)*Math.cos(lat*Math.PI/180))}}
+let V=null;
+try{const v=JSON.parse(localStorage.getItem(VIEWK)||'null');if(v&&[v.lon,v.lat,v.span,v.asp].every(Number.isFinite))V=v}catch(e){}
+if(!V){let r=null;try{r=localStorage.getItem(OLDREGK)}catch(e){}V=regView(REGIONS[r]?r:F.ar)} // 前の版の「地域」の保存を引き継ぐ
+function clampV(){V.span=Math.max(MINSPAN,Math.min(MAXSPAN,V.span));V.lon=Math.max(JP.w,Math.min(JP.e,V.lon));V.lat=Math.max(JP.s,Math.min(JP.n,V.lat));V.asp=Math.max(.5,Math.min(1.3,V.asp))}
+clampV();
+let saveT=0;const saveView=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(VIEWK,JSON.stringify(V))}catch(e){}},400)};
+const cv=$('map'),ctx=cv.getContext('2d');
+let W=0,H=0,K=1,COS=1;
+const X=lon=>W/2+(lon-V.lon)*K*COS,Y=lat=>H/2-(lat-V.lat)*K;
+const LON=x=>V.lon+(x-W/2)/(K*COS),LAT=y=>V.lat-(y-H/2)/K;
+function measure(){COS=Math.cos(V.lat*Math.PI/180);W=cv.clientWidth;H=Math.round(W*V.asp);K=W/(V.span*COS)}
+// 拡大の中心（画面上の点）が指の下から動かないように、倍率を変えたあと中心を合わせ直す
+function zoomAt(px,py,f){
+  const lon0=LON(px),lat0=LAT(py);
+  V.span/=f;clampV();measure();
+  V.lon=lon0-(px-W/2)/(K*COS);V.lat=lat0+(py-H/2)/K;clampV();
+  closeCard();saveView();schedule();
+}
+function pan(dx,dy){V.lon-=dx/(K*COS);V.lat+=dy/K;clampV();saveView();schedule()}
+// 見ている範囲の半分以上がどこかの地方に入っていて、拡大もしているなら、その地方の細かいデータを重ねる
+function pickOverlay(){
+  const b={w:LON(0),e:LON(W),s:LAT(H),n:LAT(0)},A=(b.e-b.w)*(b.n-b.s);let best=null,bf=0;
+  for(const [k,r] of Object.entries(REGIONS)){if(k==='jp'||V.span>(r.e-r.w)*1.6)continue;
+    const iw=Math.min(b.e,r.e)-Math.max(b.w,r.w),ih=Math.min(b.n,r.n)-Math.max(b.s,r.s);if(iw<=0||ih<=0)continue;
+    const f=iw*ih/A;if(f>bf){bf=f;best=k}}
+  return bf>=0.5?best:null;
 }
 
 // ---------- 描画 ----------
-const cv=$('map'),ctx=cv.getContext('2d');
-let W=0,H=0,K=0,COS=1;
-const X=lon=>(lon-G.w)*COS*K,Y=lat=>(G.n-lat)*K;
 const off=document.createElement('canvas');
+let raf=0;function schedule(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()})}
+let OV=null; // いま重ねている地方（無ければ null）
+function coastPath(Gx){ctx.beginPath();for(const r of Gx.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}}
+// how：land＝陸を塗って線、shade＝陸を薄く暗くして線、line＝線だけ。noLine＝線を引かない（あとで引く）
+function coast(how,noLine){
+  coastPath(G);
+  if(how==='land'){ctx.fillStyle='#f4f1ea';ctx.fill()}
+  if(how==='shade'){ctx.fillStyle='rgb(0 0 0/.10)';ctx.fill()}
+  // 引いて見ているときは島が多いので線を細くする
+  if(!noLine){ctx.lineWidth=V.span>12?0.8:1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke()}
+}
+// 色の面：補間済みの格子を1マス1ピクセルの画像にし、拡大時のなめらかさに任せて塗る。Gx＝その格子の範囲
+function paint(g,Gx,colorAt){
+  const {nx,ny}=g;off.width=nx;off.height=ny;const oc=off.getContext('2d'),img=oc.createImageData(nx,ny);
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=colorAt(y*nx+x);if(!c)continue;const o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=c[3]??255}
+  oc.putImageData(img,0,0);
+  const x0=X(Gx.w),x1=X(Gx.e),y0=Y(Gx.n),y1=Y(Gx.s),cw=(x1-x0)/(nx-1),ch=(y1-y0)/(ny-1);
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(off,x0-cw/2,y0-ch/2,x1-x0+cw,y1-y0+ch);
+}
+// 切り抜き：['in',矩形]＝その中だけ、['out',矩形]＝その外だけ
+function clipTo(c){if(!c)return;const [x,y,w,h]=c[1];ctx.beginPath();if(c[0]==='in'){ctx.rect(x,y,w,h);ctx.clip()}else{ctx.rect(0,0,W,H);ctx.rect(x,y,w,h);ctx.clip('evenodd')}}
+const inClip=(c,x,y)=>{if(!c)return true;const [a,b,w,h]=c[1],i=x>=a&&x<=a+w&&y>=b&&y<=b+h;return c[0]==='in'?i:!i};
+const g2px=(Gx,u)=>p=>[X(Gx.w+p[0]*Gx.st/u),Y(Gx.s+p[1]*Gx.st/u)];
+const JPG=()=>ds('jp').G;
 
 function draw(){
-  COS=Math.cos((G.s+G.n)/2*Math.PI/180);
-  W=cv.clientWidth;if(!W)return;K=W/((G.e-G.w)*COS);H=Math.round((G.n-G.s)*K);
+  measure();if(!W)return;
   const dpr=window.devicePixelRatio||1;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px'}
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.fillStyle='#dfe9f3';ctx.fillRect(0,0,W,H);
-  if(!D){coast('land');spots([]);return}
-  const f=frame(cur);
-  $('slider').value=cur;
-  // 色の面：補間済みの格子を1マス1ピクセルの画像にし、拡大時のなめらかさに任せて塗る
-  const paint=(nx,ny,colorAt)=>{
-    off.width=nx;off.height=ny;const oc=off.getContext('2d'),img=oc.createImageData(nx,ny);
-    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=colorAt(y*nx+x);if(!c)continue;const o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=c[3]??255}
-    oc.putImageData(img,0,0);
-    const cw=W/(nx-1),ch=H/(ny-1);
-    ctx.imageSmoothingEnabled=true;ctx.drawImage(off,-cw/2,-ch/2,W+cw,H+ch);
-  };
-  if(lay.fm==='cold'&&f.Tu){
-    paint(f.Tu.nx,f.Tu.ny,i=>col(f.Tu.a[i]));
-    coast('shade'); // 寒気の色の上では陸を少し暗くするだけにして、色を読めるようにする
-  }else if(lay.fm==='pcp'&&f.Ru){
-    coast('land',true); // 降水は地図の上に透かして重ねる。海岸線は最後に上から引く
-    paint(f.Ru.nx,f.Ru.ny,i=>pcol(f.Ru.a[i],f.Su.a[i]));
-    coast('line');
-  }else if(lay.fm==='sd'&&f.SDu){
-    coast('land',true);
-    ctx.save();ctx.clip();          // coast() が描いた陸の形がそのまま切り抜きになる
-    paint(f.SDu.nx,f.SDu.ny,i=>dcol(f.SDu.a[i]));
+  const ok=pickOverlay();if(ok&&!ds(ok).D)ensure(ok).then(schedule,()=>{});
+  OV=ok;regUI();
+  const jp=DS.jp&&DS.jp.D?DS.jp:null,ov=ok&&ds(ok).D?ds(ok):null;
+  const rect=d=>[X(d.G.w),Y(d.G.n),X(d.G.e)-X(d.G.w),Y(d.G.s)-Y(d.G.n)];
+  // 層：全国を下に（地方の範囲の外だけ）、地方を上に（範囲の中だけ）。全国がまだ無ければ地方だけ
+  const layers=[];
+  if(jp)layers.push({d:jp,clip:ov?['out',rect(ov)]:null});
+  if(ov)layers.push({d:ov,clip:jp?['in',rect(ov)]:null});
+  for(const L of layers){L.k=L.d.D.times.indexOf(tkey);use(L.d);L.f=L.k>=0?frame(L.k):null}
+  if(!layers.length){use(ds('jp'));coast('land')}
+  // 1) 色の面と陸
+  let anySD=false;
+  for(const L of layers){
+    use(L.d);ctx.save();clipTo(L.clip);const f=L.f;
+    if(lay.fm==='cold'&&f&&f.Tu){paint(f.Tu,G,i=>col(f.Tu.a[i]));coast('shade')} // 寒気の色の上では陸を少し暗くするだけ
+    else if(lay.fm==='pcp'&&f&&f.Ru){coast('land',true);paint(f.Ru,G,i=>pcol(f.Ru.a[i],f.Su.a[i]));coast('line')} // 降水は地図に透かして重ねる
+    else if(lay.fm==='sd'&&f&&f.SDu){anySD=true;coast('land',true);ctx.save();ctx.clip();paint(f.SDu,G,i=>dcol(f.SDu.a[i]));ctx.restore();coast('line')} // 陸の形で切り抜く
+    else if(lay.fm==='sst'&&SST){
+      coast('land',true);
+      // 海の形（画面全体から陸を抜いたもの）で切り抜き、海水温と2℃ごとの線を描く
+      ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);for(const r of G.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}ctx.clip('evenodd');
+      paint(SST.u,JPG(),i=>tcol(SST.u.a[i]));
+      const cv2=g2px(JPG(),SST.u.f);ctx.strokeStyle='rgb(255 255 255/.7)';ctx.lineWidth=1;
+      for(const {lines} of SST.iso)for(const ln of lines){ctx.beginPath();ln.forEach((p,i)=>{const [x,y]=cv2(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+      ctx.restore();coast('line');
+    }
+    else coast('land');
     ctx.restore();
-    coast('line');
-  }else coast('land');
-  // 積雪を選んだのにデータに無いとき：黙って白い地図を出すと「積雪0」と読めてしまうので、はっきり書く
-  const sdMissing=lay.fm==='sd'&&!f.SDu;
-  const g2px=(u,p)=>[X(G.w+p[0]*G.st/u),Y(G.s+p[1]*G.st/u)];
+  }
+  // 2) 県境と地方の境目（色の面の上、等圧線の下）
+  if(lay.bd&&window.BORDERS){
+    const line=(arr,w,c,dash)=>{ctx.lineWidth=w;ctx.strokeStyle=c;ctx.setLineDash(dash);ctx.beginPath();
+      for(const r of arr)for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();ctx.setLineDash([])};
+    const z=V.span>12;
+    line(BORDERS.pref,z?0.6:1,'rgb(60 60 60/.55)',[4,3]);
+    line(BORDERS.reg,z?1.4:2.2,'rgb(60 60 60/.75)',[]);
+  }
+  // 3) 等圧線と寒気の線
+  const stroke=(lines,cvt,color,w,dash)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.lineJoin='round';
+    for(const ln of lines){ctx.beginPath();ln.forEach((p,i)=>{const [x,y]=cvt(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+    ctx.setLineDash([]);
+  };
+  for(const L of layers){if(!L.f)continue;use(L.d);ctx.save();clipTo(L.clip);const f=L.f,cvt=g2px(G,UP);
+    // 地方は2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく破線にする
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)stroke(lines,cvt,'rgb(30 30 30/.75)',v%20===0?2:1,v%4?[5,4]:null);
+    if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
+    ctx.restore()}
+  // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
   const label=(txt,x,y,color,size)=>{
     ctx.font=`700 ${size}px "Hiragino Sans","Noto Sans JP",sans-serif`;const w=ctx.measureText(txt).width+6,h=size+4;
@@ -494,128 +615,184 @@ function draw(){
     boxes.push(b);ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.lineWidth=3;ctx.strokeStyle='rgb(255 255 255/.85)';ctx.strokeText(txt,x,y);ctx.fillStyle=color;ctx.fillText(txt,x,y);return true;
   };
-  const stroke=(lines,u,color,w,dash)=>{
-    ctx.strokeStyle=color;ctx.lineWidth=w;ctx.setLineDash(dash||[]);ctx.lineJoin='round';
-    for(const ln of lines){ctx.beginPath();ln.forEach((p,i)=>{const [x,y]=g2px(u,p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
-    ctx.setLineDash([]);
-  };
-  // 線の中ほどにラベルを置く（短すぎる線と、他のラベルと重なる場所は避ける）
-  const tag=(lines,u,txt,color,size)=>{
+  // 線の中ほどにラベルを置く（短すぎる線、他のラベルと重なる場所、その層の範囲の外は避ける）
+  const tag=(lines,cvt,txt,color,size,clip)=>{
     for(const ln of lines){
-      const px=ln.map(p=>g2px(u,p));let len=0;const acc=[0];for(let i=1;i<px.length;i++){len+=Math.hypot(px[i][0]-px[i-1][0],px[i][1]-px[i-1][1]);acc.push(len)}
+      const px=ln.map(cvt);let len=0;const acc=[0];for(let i=1;i<px.length;i++){len+=Math.hypot(px[i][0]-px[i-1][0],px[i][1]-px[i-1][1]);acc.push(len)}
       if(len<70)continue;
-      for(const r of [.5,.3,.7]){const i=acc.findIndex(v=>v>=len*r);if(label(txt,px[i][0],px[i][1],color,size))break}
+      for(const r of [.5,.3,.7]){const i=acc.findIndex(v=>v>=len*r);if(inClip(clip,px[i][0],px[i][1])&&label(txt,px[i][0],px[i][1],color,size))break}
     }
   };
-  if(lay.isob&&f.isob){
-    // 地方の地図は2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく破線にする
-    for(const {L,lines} of f.isob)stroke(lines,UP,'rgb(30 30 30/.75)',L%20===0?2:1,L%4?[5,4]:null);
-  }
-  if(lay.cold&&f.cold){
-    stroke(f.cold[0].lines,UP,'#1238a8',3);
-    stroke(f.cold[1].lines,UP,'#7a1fa2',4);
-  }
   // 高・低とスキー場はラベルより先に場所を取る
-  if(lay.hl&&f.hl)for(const e of f.hl){const x=X(G.w+e.i*G.st),y=Y(G.s+e.j*G.st);
-    if(label(e.h?'高':'低',x,y-8,e.h?'#1e4fd0':'#d42318',22))label(String(Math.round(e.v)),x,y+12,'#222',11)}
+  for(const L of layers){if(!L.f||!lay.hl||!L.f.hl)continue;use(L.d);
+    for(const e of L.f.hl){const x=X(G.w+e.i*G.st),y=Y(G.s+e.j*G.st);if(!inClip(L.clip,x,y))continue;
+      if(label(e.h?'高':'低',x,y-8,e.h?'#1e4fd0':'#d42318',22))label(String(Math.round(e.v)),x,y+12,'#222',11)}}
   spots(boxes,label);
-  if(lay.cold&&f.cold){tag(f.cold[0].lines,UP,'−6℃','#1238a8',12);tag(f.cold[1].lines,UP,'−12℃','#7a1fa2',12)}
-  if(lay.isob&&f.isob)for(const {L,lines} of f.isob)if(L%G.lab===0)tag(lines,UP,String(L),'#222',11);
-  if(sdMissing){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const t='このデータでは積雪が出ない（モデルが積雪を出していない）',w=ctx.measureText(t).width+20;
-    ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,W/2,27)}
-  // 読み出し
-  const p=at(f.P,F.lat,F.lon);
-  if(fIn){
-    const v=fT[cur];
-    $('now').innerHTML=`${lab(D.times[cur])} <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
-    $('nows').textContent=`${judge(v)}${D.R?` ・ 3時間の降水：${pdesc(fR[cur],fS[cur])}`:''}${fD.length?` ・ 積雪 ${Math.round(fD[cur]||0)}cm`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
-  }else{
-    $('now').textContent=lab(D.times[cur]);
-    $('nows').textContent=`${F.n}はこの地図の外`;
-  }
-  markSel();
+  for(const L of layers){if(!L.f)continue;use(L.d);const f=L.f,cvt=g2px(G,UP);
+    if(lay.cold&&f.cold){tag(f.cold[0].lines,cvt,'−6℃','#1238a8',12,L.clip);tag(f.cold[1].lines,cvt,'−12℃','#7a1fa2',12,L.clip)}
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%G.lab===0)tag(lines,cvt,String(v),'#222',11,L.clip)}
+  if(lay.fm==='sst'&&SST){const cvt=g2px(JPG(),SST.u.f);for(const {L:v,lines} of SST.iso)if(v%4===0)tag(lines,cvt,v+'℃','#0b3d6b',11,null)}
+  // 選んだ色のデータが無いとき：黙って白い地図を出すと「0」と読めてしまうので、はっきり書く
+  const miss=lay.fm==='sd'&&layers.length&&!anySD?'このデータでは積雪が出ない（モデルが積雪を出していない）'
+    :lay.fm==='sst'&&!SST?'海水温のデータがまだ無い（1日1回の自動取得を待つ）':'';
+  if(miss){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const w=ctx.measureText(miss).width+20;
+    ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(miss,W/2,27)}
+  readout();stamp();markSel();
 }
-// スキー場の点。注目は赤い輪で先に場所を取る。地方の地図では名前も出す（右・左・上・下の順に空きを探す）
+// スキー場の点。注目は赤い輪で先に場所を取る。寄って見ているときは名前も出す（右・左・上・下の順に空きを探す）
+let shown=[];
 function spots(boxes,label){
-  const list=RESORTS.filter(inG).sort((a,b)=>(b===F)-(a===F));
+  const m=12,list=RESORTS.filter(s=>{const x=X(s.lon),y=Y(s.lat);return x>-m&&x<W+m&&y>-m&&y<H+m}).sort((a,b)=>(b===F)-(a===F));
+  shown=list;
   for(const s of list){const x=X(s.lon),y=Y(s.lat),me=s===F;
     ctx.beginPath();ctx.arc(x,y,me?6:4,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=me?3:1.5;ctx.strokeStyle=me?'#e8251a':'#111';ctx.stroke();
     boxes.push([x-6,y-6,x+6,y+6])}
-  if(!label)return;
-  for(const s of list){if(!G.names&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:12;
+  for(const s of list){if(V.span>10&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:12;
     ctx.font=`700 ${sz}px "Hiragino Sans","Noto Sans JP",sans-serif`;const w=ctx.measureText(s.n).width;
     for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?'#c41a10':'#111',sz))break}
 }
-// how：land＝陸を塗って線、shade＝陸を薄く暗くして線、line＝線だけ。noLine＝線を引かない（あとで引く）
-function coast(how,noLine){
-  ctx.beginPath();
-  for(const r of G.coast){for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}
-  if(how==='land'){ctx.fillStyle='#f4f1ea';ctx.fill()}
-  if(how==='shade'){ctx.fillStyle='rgb(0 0 0/.10)';ctx.fill()}
-  // 全国の地図は島が多いので線を細くする
-  if(!noLine){ctx.lineWidth=RK==='jp'?0.8:1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke()}
+function readout(){
+  const d=fds();
+  if(!d||!tkey){$('now').textContent='–';$('nows').textContent='';return}
+  use(d);const k=d.D.times.indexOf(tkey);
+  if(k<0){$('now').textContent=lab(tkey);$('nows').textContent='';return}
+  const v=fT[k],p=at(fill(D.P[k],NX,NY),F.lat,F.lon);
+  $('now').innerHTML=`${lab(tkey)} <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
+  $('nows').textContent=`${judge(v)}${fR.length?` ・ 3時間の降水：${pdesc(fR[k],fS[k])}`:''}${fD.length?` ・ 積雪 ${Math.round(fD[k]||0)}cm`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
 }
-function markSel(){for(const id of ['strip','strip2','strip3'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===cur))}
+function stamp(){
+  const b=DS.jp&&DS.jp.D?DS.jp:fds();if(!b)return;
+  const t=new Date(b.D.at),src={site:'（自動）',cache:'（保存分）',direct:'（この端末から）'}[b.src]||'';
+  let s=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${src} ・ 今後10日・3時間ごと`;
+  if(OV)s+=ds(OV).D?` ・ ${REGIONS[OV].name}は細かい格子`:` ・ ${REGIONS[OV].name}の細かい格子を読み込み中…`;
+  if(lay.fm==='sst'&&SSTday)s+=` ・ 海水温は ${md(SSTday)} の平均`;
+  $('stamp').textContent=s;
+}
+function markSel(){const c=cur();for(const id of ['strip','strip2','strip3'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===c));$('slider').value=c}
 
-// ---------- 目盛り ----------
+// ---------- スキー場のカード（地図の点をタップ） ----------
+let cardS=null;
+function closeCard(){if(cardS){cardS=null;$('card').hidden=true}}
+function openCard(s){
+  cardS=s;const c=$('card');
+  const i=SKI?SKI.names.indexOf(s.n):-1,Dd=i>=0?SKI.raw[i].daily:null;
+  let body='';
+  if(Dd){
+    // 地図で見ている日から5日分。過去の日は薄く
+    const day=(tkey||nowKey()).slice(0,10);let k0=Dd.time.indexOf(day);if(k0<0)k0=Math.max(0,Dd.time.findIndex(t=>t>=day));
+    const td=nowKey().slice(0,10);
+    body=`<table><thead><tr><th>日付</th><th>天気</th><th>最高/最低</th><th>降雪</th><th>積雪</th></tr></thead><tbody>${
+      Dd.time.slice(k0,k0+5).map((t,j)=>{const k=k0+j,[ic,tx]=WX(Dd.weather_code?Dd.weather_code[k]:null);
+        return `<tr${t<td?' class="past"':''}${t===day?' class="on"':''}><td>${md(t)}</td><td title="${tx}"><span class="ic">${ic||'–'}</span>${tx?`<span class="wt">${tx}</span>`:''}</td><td>${fmt(Dd.temperature_2m_max[k])}/${fmt(Dd.temperature_2m_min[k])}℃</td><td>${Dd.snowfall_sum[k]==null?'–':Math.round(Dd.snowfall_sum[k])+'cm'}</td><td>${Dd.sdmax&&Dd.sdmax[k]!=null?Dd.sdmax[k]+'cm':'–'}</td></tr>`}).join('')
+    }</tbody></table>`;
+  }else body='<p class="sub">日ごとの天気は自動取得のデータが無いと出せない。降雪ボードで見る。</p>';
+  c.innerHTML=`<div class="ch"><b>${esc(s.n)}</b><span class="sub">${esc(s.pref)}・標高${s.el}m想定${s.note?'・'+esc(s.note):''}</span><button class="x" aria-label="閉じる">×</button></div>${body}
+    <div class="cb">${s===F?'<span class="sub">◎ 注目中</span>':'<button class="mk">◎ 注目にする</button>'}<a class="btn" href="ski-board.html">降雪ボードへ</a></div>`;
+  c.hidden=false;
+  // 点の右下に出す。はみ出すなら反対側へ
+  const x=X(s.lon),y=Y(s.lat),cw=c.offsetWidth,ch=c.offsetHeight;
+  c.style.left=Math.max(4,Math.min(W-cw-4,x+14>W-cw-4?x-cw-14:x+14))+'px';
+  c.style.top=Math.max(4,Math.min(H-ch-4,y+14>H-ch-4?y-ch-14:y+14))+'px';
+  c.querySelector('.x').addEventListener('click',closeCard);
+  const mk=c.querySelector('.mk');if(mk)mk.addEventListener('click',()=>{setFocus(s.n);openCard(s)});
+}
+
+// ---------- 操作：地図をつかんで動かす・ホイールとつまみで拡大縮小・点をタップ ----------
+const ptrs=new Map();let moved=0,lastTap=0;
+const pos=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,pos(e));if(ptrs.size===1)moved=0;cv.classList.add('grab')});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;
+  const p=ptrs.get(e.pointerId),q=pos(e);
+  if(ptrs.size===1){pan(q[0]-p[0],q[1]-p[1]);moved+=Math.abs(q[0]-p[0])+Math.abs(q[1]-p[1])}
+  else if(ptrs.size===2){
+    // 2本指：指の間の距離の比で拡大し、2本の真ん中の動きで移動する
+    const o=[...ptrs.entries()].find(([id])=>id!==e.pointerId)[1];
+    const d0=Math.hypot(p[0]-o[0],p[1]-o[1]),d1=Math.hypot(q[0]-o[0],q[1]-o[1]);
+    const m0=[(p[0]+o[0])/2,(p[1]+o[1])/2],m1=[(q[0]+o[0])/2,(q[1]+o[1])/2];
+    if(d0>10)zoomAt(m1[0],m1[1],d1/d0);
+    pan(m1[0]-m0[0],m1[1]-m0[1]);moved+=99;
+  }
+  if(moved>6)closeCard();
+  ptrs.set(e.pointerId,q);
+});
+const up=e=>{
+  if(!ptrs.has(e.pointerId))return;
+  const q=pos(e);ptrs.delete(e.pointerId);if(!ptrs.size)cv.classList.remove('grab');
+  if(ptrs.size||moved>6||e.type==='pointercancel')return;
+  // タップ：近くのスキー場があればカード、なければ閉じる。続けて2回で拡大
+  const now=Date.now();
+  if(now-lastTap<320){lastTap=0;closeCard();zoomAt(q[0],q[1],2);return}
+  lastTap=now;
+  let best=null,bd=18;for(const s of shown){const d=Math.hypot(X(s.lon)-q[0],Y(s.lat)-q[1]);if(d<bd){bd=d;best=s}}
+  if(best)openCard(best);else closeCard();
+};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=pos(e);const dy=e.deltaY*(e.deltaMode===1?30:1);zoomAt(x,y,Math.exp(-dy*0.0015))},{passive:false});
+$('zin').addEventListener('click',()=>zoomAt(W/2,H/2,1.6));
+$('zout').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.6));
+
+// ---------- 目盛り（選んでいる色のものだけ出す） ----------
 {
   const lo=-30,hi=18,stops=[];for(let v=lo;v<=hi;v+=2)stops.push(`${css(col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
   $('cbar').style.background=`linear-gradient(90deg,${stops.join(',')})`;
   $('cnum').innerHTML=[-30,-18,-12,-6,0,6,12,18].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('');
-  // 降水の目盛りは値の間隔がそろっていないので、刻みごとに等幅で並べる
+  // 降水・積雪の目盛りは値の間隔がそろっていないので、刻みごとに等幅で並べる
   const pbar=(st,bar,num)=>{
     const n=st.length-1;
     $(bar).style.background=`linear-gradient(90deg,${st.map(([,c],i)=>`${css(c)} ${(i/n*100).toFixed(1)}%`).join(',')})`;
     $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/n*100}%">${v}</span>`).join('');
   };
-  pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');
+  pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');pbar(STT,'tbar','tnum');
+}
+function legUI(){
+  for(const e of document.querySelectorAll('[data-leg]'))e.hidden=!e.dataset.leg.split(' ').includes(lay.fm);
+  $('legnone').hidden=lay.fm!=='off';
 }
 
-// ---------- 操作 ----------
-function go(k){if(!D)return;cur=Math.max(0,Math.min(D.times.length-1,k));draw()}
+// ---------- 操作：時刻・表示の切替 ----------
+let timer=null;
+function go(k){const T=times();if(!T.length)return;tkey=T[Math.max(0,Math.min(T.length-1,k))];if(cardS)openCard(cardS);schedule()}
 function stop(){if(timer){clearInterval(timer);timer=null}$('play').textContent='▶︎ 再生'}
-$('prev').addEventListener('click',()=>{stop();go(cur-1)});
-$('next').addEventListener('click',()=>{stop();go(cur+1)});
+$('prev').addEventListener('click',()=>{stop();go(cur()-1)});
+$('next').addEventListener('click',()=>{stop();go(cur()+1)});
 $('play').addEventListener('click',()=>{
-  if(timer){stop();return}if(!D)return;
-  if(cur>=D.times.length-1)cur=0;
+  if(timer){stop();return}const T=times();if(!T.length)return;
+  if(cur()>=T.length-1)go(0);
   $('play').textContent='⏸ 停止';
-  timer=setInterval(()=>{if(cur>=D.times.length-1){stop();return}go(cur+1)},500);
+  timer=setInterval(()=>{if(cur()>=times().length-1){stop();return}go(cur()+1)},500);
 });
 $('slider').addEventListener('input',e=>{stop();go(+e.target.value)});
 for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
-document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(cur-1)}if(e.key==='ArrowRight'){stop();go(cur+1)}});
-for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();draw()});
-const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm)};
-$('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();draw()});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
+for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();schedule()});
+const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
+$('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();schedule()});
 fmUI();
-$('reload').addEventListener('click',()=>load(true,D&&D.times[cur]));
+$('reload').addEventListener('click',()=>{$('err').textContent='';for(const k of Object.keys(DS))if(DS[k].D)ensure(k,true).then(d=>{if(d===fds())refreshFocus();else schedule()},()=>{})});
 
-// 地域
+// 地域：その範囲へ飛ぶ。いま重ねている地方（無ければ全国）を押された状態にする
 $('reg').innerHTML=Object.entries(REGIONS).map(([k,r])=>`<button data-r="${k}">${esc(r.name)}</button>`).join('');
-function regUI(){
-  for(const b of $('reg').children)b.setAttribute('aria-pressed',b.dataset.r===RK);
-  $('isotxt').textContent=`等圧線 ${G.pst}hPaごと（20hPaごとに太線${G.pst===2?'、4の倍数でない線は破線':''}）`;
-}
-function switchReg(k){
-  if(k===RK)return;
-  const keep=D&&D.times[cur];stop();
-  setReg(k);try{localStorage.setItem(REGK,RK)}catch(_){}
-  D=null;memo=new Map();regUI();draw();load(false,keep);
-}
-$('reg').addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(b)switchReg(b.dataset.r)});
-regUI();
+function regUI(){const on=OV||(V.span>=MAXSPAN*.7?'jp':'');for(const b of $('reg').children)b.setAttribute('aria-pressed',b.dataset.r===on)}
+function jump(k){V=regView(k);clampV();closeCard();saveView();schedule()}
+$('reg').addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(b)jump(b.dataset.r)});
 
-// 注目のゲレンデ：選び直したら、その地方の地図に移る（全国を見ているときは移らない）
+// 注目のゲレンデ：選び直したら、その地方のデータで推移を出す。いま見ている範囲の外なら、その地方へ飛ぶ
 $('focus').innerHTML=AREAS.map(([k,name])=>`<optgroup label="${esc(name)}">${RESORTS.filter(r=>r.ar===k).map(r=>`<option${r===F?' selected':''}>${esc(r.n)}</option>`).join('')}</optgroup>`).join('');
-$('focus').addEventListener('change',e=>{
-  F=byName(e.target.value);const p=loadPick();p.focus=F.n;savePick(p);
-  if(RK!=='jp'&&RK!==F.ar)switchReg(F.ar);
-  else if(D){prepF();buildStrip();summary();draw()}else draw();
-});
+function setFocus(n){
+  F=byName(n);const p=loadPick();p.focus=F.n;savePick(p);$('focus').value=F.n;
+  const x=X(F.lon),y=Y(F.lat);if(x<0||x>W||y<0||y>H)jump(F.ar);
+  refreshFocus();ensure(F.ar).then(refreshFocus,()=>{});
+}
+$('focus').addEventListener('change',e=>setFocus(e.target.value));
 
-const ro=new ResizeObserver(()=>{draw();if(D){buildStrip();markSel()}});ro.observe($('wrap'));
-draw();load(false);
+const ro=new ResizeObserver(()=>{schedule();if(fds())buildStrip()});ro.observe($('wrap'));
+// はじめ：注目の地方と全国を並行して読む。時刻は「今」に合わせる（どちらか先に来た方で決める）
+function initT(){if(tkey)return;const T=times(),nk=nowKey();tkey=T[0];T.forEach(t=>{if(t<=nk)tkey=t})}
+schedule();
+ensure(F.ar).then(()=>{initT();refreshFocus()},()=>{});
+ensure('jp').then(()=>{initT();if(!ds(F.ar).D)refreshFocus();else schedule()},()=>{});
+loadSST();loadSki();
 }
 </script>
 </body>

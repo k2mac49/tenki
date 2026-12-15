@@ -111,9 +111,26 @@
     };
   }
   const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall,snow_depth';
-  const SKI_DAILY = 'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max';
+  // weather_code＝その日の代表的な天気（WMOの天気コード）。項目が10を超えると回数が多く数えられるので、足すときは数を確かめる（いま8）
+  const SKI_DAILY = 'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code';
   // 積雪深は日別の項目が無いので1時間ごとで取り、1日の最大を積雪とする
   const SKI_HOURLY = 'temperature_850hPa,snow_depth';
+
+  // WMOの天気コード → [絵文字, ことば]。Open-Meteo の weather_code はこの番号
+  function WX(c) {
+    if (c == null) return ['', ''];
+    if (c === 0) return ['☀️', '晴れ'];
+    if (c <= 2) return ['🌤️', '晴れ時々曇り'];
+    if (c === 3) return ['☁️', '曇り'];
+    if (c === 45 || c === 48) return ['🌫️', '霧'];
+    if (c >= 51 && c <= 57) return ['🌦️', '霧雨'];
+    if (c >= 61 && c <= 67) return ['🌧️', '雨'];
+    if (c >= 71 && c <= 77) return ['❄️', '雪'];
+    if (c >= 80 && c <= 82) return ['🌦️', 'にわか雨'];
+    if (c === 85 || c === 86) return ['🌨️', 'にわか雪'];
+    if (c >= 95) return ['⛈️', '雷'];
+    return ['', ''];
+  }
 
   // 端末に保存した ☆ と ◎。知らない名前（一覧から外したもの）は捨てる
   function loadPick() {
@@ -126,6 +143,6 @@
   function savePick(p) { try { localStorage.setItem(FAVK, JSON.stringify(p.fav)); localStorage.setItem(FOCK, p.focus); } catch (e) { } }
   const AREAS = Object.entries(REGIONS).filter(([k]) => RESORTS.some(r => r.ar === k)).map(([k, v]) => [k, v.name]);
 
-  const api = { RESORTS, REGIONS, AREAS, FAV0, FOCUS0, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, SKI_HOURLY, loadPick, savePick };
+  const api = { RESORTS, REGIONS, AREAS, FAV0, FOCUS0, gridOf, gkey, pack, GRID_HOURLY, SKI_DAILY, SKI_HOURLY, WX, loadPick, savePick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else Object.assign(g, api);
 })(this);

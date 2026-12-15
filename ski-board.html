@@ -46,6 +46,9 @@ details{margin-top:28px}
 .seg button[aria-pressed=true]{background:rgb(var(--snow));color:#fff;font-weight:700}
 .hrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
 .hrow h2{margin-right:auto}
+#grid td .w{display:block;font-size:15px;line-height:1.1}
+#grid td .w:empty{display:none}
+#detail .w{margin-right:4px}
 #grid td .pf{font-size:11px;color:var(--sub);display:block}
 #grid tr.fc td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 #pick{margin-top:16px}
@@ -89,6 +92,7 @@ details{margin-top:28px}
   <span id="mleg"></span>
   <span><span class="star">★</span> 当たり日候補（15cm以上＋最高気温0℃以下）</span>
   <span><span class="rain">雨</span> 雨混じり（雨換算3mm以上・最高1℃超）</span>
+  <span>マーク＝その日の代表的な天気（☀️晴れ ☁️曇り ❄️雪 🌨️にわか雪 🌧️雨 など）</span>
   <span>薄い列＝過去7日（実況ではなくモデル値）／枠＝今日</span>
   <span id="m2leg"></span>
   <span>行をタップすると下に詳細。赤い縁＝注目のゲレンデ</span>
@@ -199,7 +203,7 @@ function prep(d,s){
   const all=D.time.map((t,i)=>{
     const snow=D.snowfall_sum[i]??0,pr=D.precipitation_sum[i]??0,tx=D.temperature_2m_max[i],tn=D.temperature_2m_min[i];
     const rain=Math.max(0,pr-snow/0.7);
-    return {t,snow,pr,tx,tn,gust:D.wind_gusts_10m_max[i],t850:t850[t],sd:sd[t]??null,rain,
+    return {t,snow,pr,tx,tn,gust:D.wind_gusts_10m_max[i],t850:t850[t],sd:sd[t]??null,rain,wx:WX(D.weather_code?D.weather_code[i]:null),
       star:snow>=15&&tx!=null&&tx<=0,
       wet:rain>=3&&tx!=null&&tx>1};
   });
@@ -245,7 +249,7 @@ function render(){
   h+=data.map(x=>`<tr data-n="${esc(x.s.n)}" class="${x.s===sel?'sel':''}${x.s===F?' fc':''}"><td>${esc(x.s.n)}<span class="pf">${esc(x.s.pref)}${x.s.note?'・'+esc(x.s.note):''}</span></td><td>${M.v2(x)}</td>${x.days.map(d=>{
     const [v,a,rgb]=M.cell(d),fg=a>.5?'#fff':'inherit';
     const mark=d.star?'<span class="star">★</span>':d.wet?'<span class="rain">雨</span>':'';
-    return `<td class="${cls(d.t)}" style="background:rgb(${rgb}/${a.toFixed(2)});color:${fg}" title="降雪${r1(d.snow)}cm 降水${r1(d.pr)}mm 積雪${d.sd==null?'–':d.sd+'cm'} 突風${r1(d.gust)}m/s"><span class="s">${v}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
+    return `<td class="${cls(d.t)}" style="background:rgb(${rgb}/${a.toFixed(2)});color:${fg}" title="${d.wx[1]?d.wx[1]+' ':''}降雪${r1(d.snow)}cm 降水${r1(d.pr)}mm 積雪${d.sd==null?'–':d.sd+'cm'} 突風${r1(d.gust)}m/s"><span class="w">${d.wx[0]}</span><span class="s">${v}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
   }).join('')}</tr>`).join('');
   if(mode==='sd'&&data.length&&!data.some(x=>x.days.some(d=>d.sd!=null)))h+=`<tr><td colspan="${dates.length+2}" id="empty">このデータでは積雪が出ない（モデルが積雪を出していない）。降雪か降水に切り替えて見る。</td></tr>`;
   if(!data.length)h+=`<tr><td colspan="${dates.length+2}" id="empty">☆のゲレンデがない。上の「ゲレンデを選ぶ」で☆を付けると、ここに並ぶ。</td></tr>`;
@@ -291,8 +295,8 @@ function detail(){
   const x=data.find(d=>d.s===sel)||fd;
   if(!x){$('detail').innerHTML='';return}
   $('dtitle').textContent=`詳細：${x.s.n}（${x.s.pref}・標高${x.s.el}m想定）`;
-  $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th><th>積雪cm</th></tr></thead><tbody>${
-    x.days.map(d=>`<tr style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td><td>${d.sd==null?'–':d.sd}</td></tr>`).join('')
+  $('detail').innerHTML=`<table><thead><tr><th>日付</th><th>天気</th><th>降雪cm</th><th>降水mm</th><th>うち雨換算mm</th><th>最高℃</th><th>最低℃</th><th>突風m/s</th><th>850hPa最低℃</th><th>積雪cm</th></tr></thead><tbody>${
+    x.days.map(d=>`<tr style="${d.t<today?'opacity:.55':''}${d.t===today?';font-weight:700':''}"><td>${md(d.t)}${d.star?' <span class="star">★</span>':''}</td><td style="text-align:left">${d.wx[0]?`<span class="w">${d.wx[0]}</span>${d.wx[1]}`:'–'}</td><td>${r1(d.snow)}</td><td>${r1(d.pr)}</td><td${d.wet?' class="rain"':''}>${r1(d.rain)}</td><td>${r1(d.tx)}</td><td>${r1(d.tn)}</td><td>${r1(d.gust)}</td><td>${r1(d.t850)}</td><td>${d.sd==null?'–':d.sd}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
