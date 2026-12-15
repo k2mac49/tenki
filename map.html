@@ -110,7 +110,7 @@ details{margin-top:28px}
   <div class="row"><span class="segl">地域</span><span id="reg" class="chips" role="group" aria-label="地域"></span></div>
   <div class="row">
     <span class="segl">ゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select>
-    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
+    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="t2">気温</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
   </div>
 </div>
 
@@ -145,9 +145,12 @@ details{margin-top:28px}
     </div>
 
     <h2>目盛り</h2>
-    <div data-leg="cold"><div class="sl">上空の気温 ℃</div>
+    <div data-leg="cold"><div class="sl">上空の気温 ℃（850hPa・高さ約1500m）</div>
     <div id="cbar" class="bar"></div>
     <div id="cnum" class="num"></div></div>
+    <div data-leg="t2"><div class="sl">地上の気温 ℃（白線は0℃）</div>
+    <div id="t2bar" class="bar"></div>
+    <div id="t2num" class="num"></div></div>
     <div data-leg="pcp"><div class="sl">雪 cm/3h</div>
     <div id="sbar" class="bar"></div>
     <div id="snum" class="num"></div>
@@ -164,7 +167,7 @@ details{margin-top:28px}
     <div class="legend">
       <span data-on="cold"><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
       <span data-on="cold"><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
-      <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（地上）4hPaごとに数字、破線は2hPa</span>
+      <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（地上）4hPaごとに数字、太線は20hPaごと、破線は2hPa</span>
       <span id="legw"></span>
       <span data-on="bd"><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
       <span>● 主要　・ ローカル（寄ると）　<span style="color:#e8251a">◯</span> 注目</span>
@@ -224,6 +227,9 @@ function ramp(st,v){
   return st[st.length-1][1];
 }
 const col=v=>ramp(STOPS,v);
+// 地上の気温の色。0℃（雨と雪の境目のおおよその目安）で青系と黄系が入れ替わるようにする
+const T2S=[[-20,[74,20,134]],[-10,[59,79,216]],[-5,[79,143,230]],[0,[170,222,240]],[5,[225,240,205]],[10,[247,228,99]],[20,[244,163,64]],[30,[210,45,40]]];
+const t2col=v=>ramp(T2S,v);
 const css=c=>`rgb(${c.join(' ')})`;
 // 降水の色。雪は白っぽい青→紫、雨は緑→黄→赤（雨雲レーダーに近い並び）。少ない所ほど透かす
 const SNOW=[[0.3,[215,228,255]],[1,[160,190,250]],[3,[95,135,235]],[6,[55,70,200]],[10,[105,40,170]],[15,[185,60,200]]];
@@ -277,11 +283,11 @@ let F=byName(pick.focus);
 const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
-// fm＝地図の色（cold＝寒気、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
+// fm＝地図の色（cold＝寒気、t2＝地上の気温、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
 let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1,wl:'sfc'};
 const CHK=['cold','isob','hl','bd'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
-if(!['cold','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
+if(!['cold','t2','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
 if(!['sfc','up','off'].includes(lay.wl))lay.wl='sfc';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
@@ -461,6 +467,7 @@ function frame(k){
   if(P){f.Pu=upsample(P,NX,NY,UP);let lo=Infinity,hi=-Infinity;for(const v of P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:isoLines(f.Pu,L,G.st)});f.hl=extrema(P)}
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=coldLines(f.Tu,G.st)}
+  const T2=D.T2&&fill(D.T2[k],NX,NY);if(T2&&T2.some(v=>v!=null)){f.T2u=upsample(T2,NX,NY,UP)} // 地上の気温（古いデータには無い）
   if(D.U8&&D.V8){f.U8=fill(D.U8[k],NX,NY);f.V8=fill(D.V8[k],NX,NY)} // 上空の風（格子の点に矢印を描く）
   if(D.U10&&D.V10){f.U10=fill(D.U10[k],NX,NY);f.V10=fill(D.V10[k],NX,NY)} // 地上の風
   const R=D.R&&fill(D.R[k],NX,NY),S=D.S&&fill(D.S[k],NX,NY);
@@ -477,7 +484,7 @@ function frameAt(k,w){
   const a=frame(k),b=frame(k+1);
   const lu=(x,y)=>{if(!x||!y)return x||null;const o=new Float32Array(x.a.length);for(let i=0;i<o.length;i++)o[i]=x.a[i]+(y.a[i]-x.a[i])*w;return {a:o,nx:x.nx,ny:x.ny,f:x.f}};
   const lr=(x,y)=>{if(!x||!y)return x||null;return x.map((v,i)=>v+(y[i]-v)*w)};
-  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),U10:lr(a.U10,b.U10),V10:lr(a.V10,b.V10),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
+  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),U10:lr(a.U10,b.U10),V10:lr(a.V10,b.V10),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu),T2u:lu(a.T2u,b.T2u)};
   if(f.Pu){let lo=Infinity,hi=-Infinity;for(const v of f.P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:isoLines(f.Pu,L,G.st)});f.hl=extrema(f.P)}
   if(f.Tu)f.cold=coldLines(f.Tu,G.st);
@@ -510,7 +517,7 @@ function seam(ovd,k,f,jpd,jf){
     for(let y=0;y<u.ny;y++)for(let x=0;x<u.nx;x++){const lon=Go.w+x*s,lat=Go.s+y*s,d=Math.min(lon-Go.w,Go.e-lon,lat-Go.s,Go.n-lat),t=Math.max(0,Math.min(1,d/B)),w=t*t*(3-2*t),o=y*u.nx+x;
       out[o]=w>=1?u.a[o]:w*u.a[o]+(1-w)*smp(ju,lat,lon)}
     return {a:out,nx:u.nx,ny:u.ny,f:u.f}};
-  const g=Object.assign({},f,{Tu:mix(f.Tu,jf.Tu),Pu:mix(f.Pu,jf.Pu),Ru:mix(f.Ru,jf.Ru),Su:mix(f.Su,jf.Su),SDu:mix(f.SDu,jf.SDu)});
+  const g=Object.assign({},f,{Tu:mix(f.Tu,jf.Tu),Pu:mix(f.Pu,jf.Pu),Ru:mix(f.Ru,jf.Ru),Su:mix(f.Su,jf.Su),SDu:mix(f.SDu,jf.SDu),T2u:mix(f.T2u,jf.T2u),z0:null});
   if(g.Pu){let lo=Infinity,hi=-Infinity;for(const v of g.Pu.a){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     g.isob=[];for(let L=Math.ceil(lo/Go.pst)*Go.pst;L<=hi;L+=Go.pst)g.isob.push({L,lines:isoLines(g.Pu,L,Go.st)})}
   if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
@@ -559,7 +566,7 @@ function seamOut(od,key,f,id,jf){
       const dx=Math.max(Gi.w-lon,0,lon-Gi.e),dy=Math.max(Gi.s-lat,0,lat-Gi.n),d=Math.hypot(dx,dy);if(d>=B)continue;
       const t=d/B,w=t*t*(3-2*t),o=y*u.nx+x;out[o]=w*u.a[o]+(1-w)*smp(ju,Math.max(Gi.s,Math.min(Gi.n,lat)),Math.max(Gi.w,Math.min(Gi.e,lon)))}
     return {a:out,nx:u.nx,ny:u.ny,f:u.f}};
-  const g=Object.assign({},f,{Tu:mix(f.Tu,jf.Tu),Pu:mix(f.Pu,jf.Pu)});
+  const g=Object.assign({},f,{Tu:mix(f.Tu,jf.Tu),Pu:mix(f.Pu,jf.Pu),T2u:mix(f.T2u,jf.T2u),z0:null});
   if(g.Pu){let lo=Infinity,hi=-Infinity;for(const v of g.Pu.a){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     g.isob=[];for(let L=Math.ceil(lo/Go.pst)*Go.pst;L<=hi;L+=Go.pst)g.isob.push({L,lines:isoLines(g.Pu,L,Go.st)})}
   if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
@@ -577,14 +584,15 @@ function at(a,lat,lon){
 let tkey=null; // 見ている時刻（"YYYY-MM-DDTHH:00"）。組ごとに時刻の並びが少し違ってもよいよう、番号でなく時刻で持つ
 let tm=0;      // tkey から何分進んだところか（0〜59）。0以外は前後の時刻からの推定
 const cur=()=>Math.max(0,times().indexOf(tkey));
-let fT=[],fR=[],fS=[],fS1=[],fD=[],fW=null,fIn=false;
+let fT=[],fT2=[],fR=[],fS=[],fS1=[],fD=[],fW=null,fIn=false;
 // その組に積雪が1点でもあるか（モデルが積雪を出さないときは全部 null）
 const hasSD=()=>!!D&&!!D.SD&&D.SD.some(r=>r&&r.some(v=>v!=null));
 function prepF(){
-  const d=fds();fT=[];fR=[];fS=[];fS1=[];fD=[];fW=null;fIn=!!d;
+  const d=fds();fT=[];fT2=[];fR=[];fS=[];fS1=[];fD=[];fW=null;fIn=!!d;
   if(!d)return;
   use(d);
   fT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),F.lat,F.lon));
+  if(D.T2)fT2=D.times.map((_,k)=>{const a=D.T2[k]&&fill(D.T2[k],NX,NY);return a&&a.every(v=>v!=null)?at(a,F.lat,F.lon):null});
   const g=(A,k)=>A?Math.max(0,at(fill(A[k],NX,NY),F.lat,F.lon)||0):null;
   fR=D.times.map((_,k)=>g(D.R,k));fS=D.times.map((_,k)=>g(D.S,k));
   // 風は成分のまま持ち、読み上げるときに方位と強さにする（間の分も成分で混ぜる）
@@ -718,6 +726,7 @@ function draw(){
   for(const L of layers){
     use(L.d);ctx.save();clipTo(L.clip);const f=L.f;
     if(lay.fm==='cold'&&f&&f.Tu){paint(f.Tu,G,i=>col(f.Tu.a[i]));coast('shade')} // 寒気の色の上では陸を少し暗くするだけ
+    else if(lay.fm==='t2'&&f&&f.T2u){paint(f.T2u,G,i=>t2col(f.T2u.a[i]));coast('shade')}
     else if(lay.fm==='pcp'&&f&&f.Ru){coast('land',true);paint(f.Ru,G,i=>pcol(f.Ru.a[i],f.Su.a[i]));coast('line')} // 降水は地図に透かして重ねる
     else if(lay.fm==='sd'&&f&&f.SDu){anySD=true;coast('land',true);ctx.save();ctx.clip('evenodd');paint(f.SDu,G,i=>dcol(f.SDu.a[i]));ctx.restore();coast('line')} // 陸の形で切り抜く
     else if(lay.fm==='sst'&&SST){
@@ -748,7 +757,9 @@ function draw(){
   };
   for(const L of layers){if(!L.f)continue;use(L.d);ctx.save();clipTo(L.clip);const f=L.f,cvt=g2px(G,UP);
     // 2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく細い破線にし、全国より引いたときは省く（4hPaごと＝天気図と同じ）
-    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%4&&V.span>30)continue;else v%4?stroke(lines,cvt,'rgb(30 30 30/.45)',0.8,[5,4]):stroke(lines,cvt,'rgb(30 30 30/.8)',v%20===0?2:1.1); // 2hPaの補助線は細く淡く
+    // 太さは tenki.jp の実況天気図に寄せる：4hPaごとの実線は約1.5px、20hPaごとは約3px（どちらも濃い色）。2hPaの補助線は細い破線
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%4&&V.span>30)continue;else v%4?stroke(lines,cvt,'rgb(30 30 30/.5)',0.9,[5,4]):stroke(lines,cvt,'rgb(25 25 25/.9)',v%20===0?3:1.5);
+    if(lay.fm==='t2'&&f.T2u){f.z0=f.z0||contour(f.T2u,0);stroke(f.z0,cvt,'rgb(255 255 255/.9)',1.6)} // 地上0℃の線
     if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
     if(lay.wl==='up'&&f.U8)arrows(f.U8,f.V8,30);else if(lay.wl==='sfc'&&f.U10)arrows(f.U10,f.V10,15);
     ctx.restore()}
@@ -776,6 +787,7 @@ function draw(){
       if(label(e.h?'高':'低',x,y-8,e.h?'#1e4fd0':'#d42318',22))label(String(Math.round(e.v)),x,y+12,'#222',11)}}
   spots(boxes,label);
   for(const L of layers){if(!L.f)continue;use(L.d);const f=L.f,cvt=g2px(G,UP);
+    if(lay.fm==='t2'&&f.z0)tag(f.z0,cvt,'0℃','#0b3d6b',11,L.clip);
     if(lay.cold&&f.cold){tag(f.cold[0].lines,cvt,'−6℃','#1238a8',12,L.clip);tag(f.cold[1].lines,cvt,'−12℃','#7a1fa2',12,L.clip)}
     if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%G.lab===0)tag(lines,cvt,String(v),'#222',11,L.clip)}
   if(lay.fm==='sst'&&SST){const cvt=g2px(JPG(),SST.u.f);for(const {L:v,lines} of SST.iso)if(v%4===0)tag(lines,cvt,v+'℃','#0b3d6b',11,null)}
@@ -807,17 +819,17 @@ function readout(){
   use(d);const k=d.D.times.indexOf(tkey);
   if(k<0){$('now').textContent=lab(tkey);$('nows').textContent='';return}
   const k1=Math.min(k+1,D.times.length-1),w=tm/60,mx=(A,i0=k,i1=k1)=>A[i0]==null||A[i1]==null?A[i0]:A[i0]+(A[i1]-A[i0])*w;
-  const v=mx(fT),p0=at(fill(D.P[k],NX,NY),F.lat,F.lon),p1=tm?at(fill(D.P[k1],NX,NY),F.lat,F.lon):p0,p=p0==null||p1==null?p0:p0+(p1-p0)*w;
+  const v=mx(fT),t2=fT2.length?mx(fT2):null,p0=at(fill(D.P[k],NX,NY),F.lat,F.lon),p1=tm?at(fill(D.P[k1],NX,NY),F.lat,F.lon):p0,p=p0==null||p1==null?p0:p0+(p1-p0)*w;
   // 時刻は分まで（ちょうどの時刻＝予報の値、それ以外＝前後からの推定）。印は同じ幅で入れ替える
   // 1行目：年月日・曜日・時分（桁をそろえる）と印。2行目：上空の気温
   const d0=new Date(tkey.slice(0,10)+'T00:00:00');
-  $('now').innerHTML=`${d0.getFullYear()}/${pad(d0.getMonth()+1)}/${pad(d0.getDate())}(${DOW[d0.getDay()]}) <span class="tm">${tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)} 上空 ${fmt(v)}℃</span>`;
+  $('now').innerHTML=`${d0.getFullYear()}/${pad(d0.getMonth()+1)}/${pad(d0.getDate())}(${DOW[d0.getDay()]}) <span class="tm">${tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)} ${lay.fm==='t2'?'地上 '+fmt(t2):'上空 '+fmt(v)}℃</span>`;
   // 下の数値は、いま見ている色に合わせて要るものだけ（項目の数は色ごとに固定。再生中に増減して動かないように）
   const r=fR.length?Math.max(0,mx(fR)||0):null,sn=fS.length?Math.max(0,mx(fS)||0):null,f1=x=>x.toFixed(1);
   const J=v==null?'':v<=-12?'大雪の目安':v<=-6?'山は雪':'雪には暖かい';
-  const I={j:[J,''],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
+  const I={j:[J,''],t:['地上',t2==null?'–':fmt(t2)+'℃'],u:['上空',fmt(v)+'℃'],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
     d:['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],w8:['風 上空',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],w10:['風 地上',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']};
-  const it={cold:['j','p','w8'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
+  const it={cold:['j','t','p','w8'],t2:['u','p','w10'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
   $('nows').innerHTML=it.map(x=>{const [k,y]=I[x];return `<span>${esc(k)}${y?` <b>${esc(y)}</b>`:''}</span>`}).join('');
 }
 function stamp(){
@@ -907,6 +919,9 @@ $('zout').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.6));
     $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/n*100}%">${v}</span>`).join('');
   };
   pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');pbar(STT,'tbar','tnum');
+  { const lo=-20,hi=30,st=[];for(let v=lo;v<=hi;v+=1)st.push(`${css(t2col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
+    $('t2bar').style.background=`linear-gradient(90deg,${st.join(',')})`;
+    $('t2num').innerHTML=[-20,-10,-5,0,5,10,20,30].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('') }
 }
 function legUI(){
   for(const e of document.querySelectorAll('[data-leg]'))e.hidden=!e.dataset.leg.split(' ').includes(lay.fm);

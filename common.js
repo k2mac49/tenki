@@ -156,7 +156,7 @@
   // 広域（東アジア〜北西太平洋）。Open-Meteo ではなく NOAA の GFS（1°）を2°おきに抜いて使う（tools/fetch-wide.py）。
   // REGIONS に入れない（fetch-data.js が Open-Meteo で取りに行ってしまうため）。範囲と格子は fetch-wide.py と同じにする
   const WIDE = { name: '東アジア', w: 96, e: 180, s: 10, n: 62, st: 2, up: 4, pst: 2, lab: 4, names: false };
-  const wkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},gfs1`;
+  const wkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},gfs2`;
 
   // はじめて開いたときの表示（以前の9か所と、岩手の真ん中の雫石）
   const FAV0 = ['夏油高原', '雫石', '網張温泉', '八幡平', '安比高原', '蔵王温泉', '八甲田', '鳥海山', '月山'];
@@ -170,8 +170,8 @@
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push([rd(G.s + j * G.st), rd(G.w + i * G.st)]);
     return { nx, ny, pts };
   }
-  // データ形式の印。末尾の p4＝風入り（p3＝1時間ごと、p2＝3時間ごと・降水と積雪入り）。ページと取得スクリプトで同じものを使い、違えば取り直す
-  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p4`;
+  // データ形式の印。末尾の p5＝地上気温入り（p4＝風入り、p3＝1時間ごと、p2＝3時間ごと・降水と積雪入り）。ページと取得スクリプトで同じものを使い、違えば取り直す
+  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p5`;
 
   // 1時間ごとにそのまま持つ（以前は3時間ごとに間引いていた。取得の回数は同じで、捨てていた分を残すだけ）。
   // 降水は「その時刻までの1時間」の量。雨＝降水−雪の水換算（水1mm≒雪0.7cm。Open-Meteo の換算に合わせる）
@@ -187,6 +187,8 @@
       at: Date.now(), key: gkey(G), times: idx.map(i => time[i]),
       P: idx.map(i => locs.map(l => r1(l.hourly.pressure_msl[i]))),
       T: idx.map(i => locs.map(l => r1(l.hourly.temperature_850hPa[i]))),
+      // 地上2mの気温。格子の点のモデル上の標高での値なので、山の上のスキー場は実際より高めに出る
+      T2: idx.map(i => locs.map(l => r1(l.hourly.temperature_2m && l.hourly.temperature_2m[i]))),
       R: idx.map((_, k) => rs.map(x => x[k][0])),
       S: idx.map((_, k) => rs.map(x => x[k][1])),
       // 積雪深（m→cm）。モデルによっては出さないので null のことがある（ページ側で「出ない」と表示する）
@@ -199,8 +201,8 @@
       V10: idx.map(i => locs.map(l => uv(l.hourly.wind_speed_10m, l.hourly.wind_direction_10m, i, 1))),
     };
   }
-  // 9項目。10を超えると回数が多く数えられるので、足すときは数を確かめる。風速は m/s で頼む（wind_speed_unit=ms）
-  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_speed_850hPa,wind_direction_850hPa';
+  // 10項目（これが上限）。11以上にすると1地点が2回以上に数えられ、1日の枠を超えるので足さない。風速は m/s で頼む（wind_speed_unit=ms）
+  const GRID_HOURLY = 'pressure_msl,temperature_850hPa,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_speed_850hPa,wind_direction_850hPa,temperature_2m';
   // weather_code＝その日の代表的な天気（WMOの天気コード）。項目が10を超えると回数が多く数えられるので、足すときは数を確かめる（いま8）
   const SKI_DAILY = 'snowfall_sum,precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code';
   // 積雪深は日別の項目が無いので1時間ごとで取り、1日の最大を積雪とする

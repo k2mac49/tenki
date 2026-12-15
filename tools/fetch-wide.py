@@ -1,6 +1,6 @@
 # 広域の天気図（東アジア〜北西太平洋）のデータ wide.json を作る。
 # 出どころは米国海洋大気庁（NOAA）の全球モデル GFS（1°格子・3時間ごと・パブリックドメイン）。
-# AWS のオープンデータ（noaa-gfs-bdp-pds）から、要る項目（海面気圧・850hPa気温・850hPaと地上10mの風）だけを
+# AWS のオープンデータ（noaa-gfs-bdp-pds）から、要る項目（海面気圧・850hPa気温・地上2m気温・850hPaと地上10mの風）だけを
 # 索引（.idx）を見て範囲指定で取る。Open-Meteo を通さないので、1日1万回の枠を使わない。
 #
 # 使い方：python3 tools/fetch-wide.py 出力先フォルダ
@@ -16,11 +16,11 @@ BASE = os.environ.get('GFS_BASE', 'https://noaa-gfs-bdp-pds.s3.amazonaws.com')
 PREV = os.environ.get('PREV_BASE', 'https://k2mac49.github.io/tenki/data/')
 # 範囲と格子は common.js の WIDE と同じにする（ページは key が合わないものを使わない）
 W, E, S, N, ST = 96, 180, 10, 62, 2
-KEY = f'{W},{E},{S},{N},{ST},gfs1'
+KEY = f'{W},{E},{S},{N},{ST},gfs2'  # gfs2＝地上気温（T2）入り
 STEPS = list(range(0, 243, 3))  # 0〜240時間、3時間ごと
 JST = timezone(timedelta(hours=9))
 # 取る項目（idx の「名前:高さ」）と、出力での名前
-WANT = {'PRMSL:mean sea level': 'P', 'TMP:850 mb': 'T', 'UGRD:850 mb': 'U8', 'VGRD:850 mb': 'V8',
+WANT = {'PRMSL:mean sea level': 'P', 'TMP:850 mb': 'T', 'TMP:2 m above ground': 'T2', 'UGRD:850 mb': 'U8', 'VGRD:850 mb': 'V8',
         'UGRD:10 m above ground': 'U10', 'VGRD:10 m above ground': 'V10'}
 
 
@@ -87,11 +87,11 @@ def step(run, h):
         a = v[np.ix_(rows, cols)].ravel()
         if name == 'P':
             a = np.round(a / 100, 1)          # Pa → hPa
-        elif name == 'T':
+        elif name in ('T', 'T2'):
             a = np.round(a - 273.15, 1)       # K → ℃
         else:
             a = np.round(a)                   # 風（m/s）は整数で足りる
-        out[name] = [int(x) for x in a] if name not in ('P', 'T') else [float(x) for x in a]
+        out[name] = [int(x) for x in a] if name not in ('P', 'T', 'T2') else [float(x) for x in a]
     miss = [n for n in WANT.values() if n not in out]
     if miss:
         raise RuntimeError(f'f{h:03d} に {miss} が無い')
