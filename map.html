@@ -540,8 +540,8 @@ function arrows(U,V,full){
   }
   const path=()=>{ctx.beginPath();for(const a of segs){ctx.moveTo(a[0],a[1]);ctx.lineTo(a[2],a[3]);ctx.moveTo(a[4],a[5]);ctx.lineTo(a[2],a[3]);ctx.lineTo(a[6],a[7])}};
   ctx.lineCap='round';ctx.lineJoin='round';
-  path();ctx.strokeStyle='rgb(255 255 255/.8)';ctx.lineWidth=3.6;ctx.stroke(); // 色の上でも読めるよう白で縁取る
-  path();ctx.strokeStyle='#1f2630';ctx.lineWidth=1.5;ctx.stroke();
+  path();ctx.strokeStyle=TH.ahalo;ctx.lineWidth=3.6;ctx.stroke(); // 色の上でも読めるよう白で縁取る
+  path();ctx.strokeStyle=TH.arrow;ctx.lineWidth=1.5;ctx.stroke();
 }
 // 風の成分から「どこから吹くか」（16方位）と強さ
 const DIR16=['北','北北東','北東','東北東','東','東南東','南東','南南東','南','南南西','南西','西南西','西','西北西','北西','北北西'];
@@ -652,6 +652,17 @@ function clampV(){V.span=Math.max(MINSPAN,Math.min(MAXSPAN,V.span));V.lon=Math.m
 clampV();
 let saveT=0;const saveView=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(VIEWK,JSON.stringify(V))}catch(e){}},400)};
 const cv=$('map'),ctx=cv.getContext('2d');
+// 地図の配色。map-eva.html（tools/make-eva.js が作る別の見た目）は <html data-theme="eva"> で、黒地・橙の線に切り替える。
+// 計算や描く中身は同じで、色と字体だけを変える（ページを2つ持つと直し忘れが出るので、元は1つにしておく）
+const EVA=document.documentElement.dataset.theme==='eva';
+const TH=EVA?{sea:'#000',land:'#170b00',shade:'rgb(0 0 0/.25)',coast:'rgb(255 150 30/.95)',fa:.5,grid:'rgb(255 106 0/.22)',
+    iso:'rgb(255 205 70/.95)',iso2:'rgb(255 205 70/.45)',lab:'#ffcf4a',halo:'rgb(0 0 0/.9)',hi:'#4dff6a',lo:'#ff2a2a',
+    arrow:'#9dff7a',ahalo:'rgb(0 0 0/.85)',c6:'#35b8ff',c12:'#d46bff',u30:'#2bffd0',u36:'#ff3d8b',dot:'#000',dotl:'#ff9b1a',me:'#ff2a2a',
+    font:'"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif',fw:900}
+  :{sea:'#dfe9f3',land:'#f4f1ea',shade:'rgb(0 0 0/.10)',coast:'rgb(20 20 20/.8)',fa:1,grid:null,
+    iso:'rgb(25 25 25/.9)',iso2:'rgb(30 30 30/.5)',lab:'#222',halo:'rgb(255 255 255/.85)',hi:'#1e4fd0',lo:'#d42318',
+    arrow:'#1f2630',ahalo:'rgb(255 255 255/.8)',c6:'#1238a8',c12:'#7a1fa2',u30:'#0a8f86',u36:'#c2185b',dot:'#fff',dotl:'#111',me:'#e8251a',
+    font:'"Hiragino Sans","Noto Sans JP",sans-serif',fw:700};
 let W=0,H=0,K=1,COS=1;
 const X=lon=>W/2+(lon-V.lon)*K*COS,Y=lat=>H/2-(lat-V.lat)*K;
 const LON=x=>V.lon+(x-W/2)/(K*COS),LAT=y=>V.lat-(y-H/2)/K;
@@ -683,15 +694,15 @@ function coastPath(Gx){ctx.beginPath();for(const r of [...Gx.coast,...LK]){for(l
 // how：land＝陸を塗って線、shade＝陸を薄く暗くして線、line＝線だけ。noLine＝線を引かない（あとで引く）
 function coast(how,noLine){
   coastPath(G);
-  if(how==='land'){ctx.fillStyle='#f4f1ea';ctx.fill('evenodd')}
-  if(how==='shade'){ctx.fillStyle='rgb(0 0 0/.10)';ctx.fill('evenodd')}
+  if(how==='land'){ctx.fillStyle=TH.land;ctx.fill('evenodd')}
+  if(how==='shade'){ctx.fillStyle=TH.shade;ctx.fill('evenodd')}
   // 引いて見ているときは島が多いので線を細くする
-  if(!noLine){ctx.lineWidth=V.span>12?0.8:1.2;ctx.strokeStyle='rgb(20 20 20/.8)';ctx.stroke()}
+  if(!noLine){ctx.lineWidth=V.span>12?0.8:1.2;ctx.strokeStyle=TH.coast;ctx.stroke()}
 }
 // 色の面：補間済みの格子を1マス1ピクセルの画像にし、拡大時のなめらかさに任せて塗る。Gx＝その格子の範囲
 function paint(g,Gx,colorAt){
   const {nx,ny}=g;off.width=nx;off.height=ny;const oc=off.getContext('2d'),img=oc.createImageData(nx,ny);
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=colorAt(y*nx+x);if(!c)continue;const o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=c[3]??255}
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=colorAt(y*nx+x);if(!c)continue;const o=((ny-1-y)*nx+x)*4;img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=(c[3]??255)*TH.fa}
   oc.putImageData(img,0,0);
   const x0=X(Gx.w),x1=X(Gx.e),y0=Y(Gx.n),y1=Y(Gx.s),cw=(x1-x0)/(nx-1),ch=(y1-y0)/(ny-1);
   ctx.imageSmoothingEnabled=true;ctx.drawImage(off,x0-cw/2,y0-ch/2,x1-x0+cw,y1-y0+ch);
@@ -708,7 +719,7 @@ function draw(){
   const dpr=window.devicePixelRatio||1;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px'}
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.fillStyle='#dfe9f3';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=TH.sea;ctx.fillRect(0,0,W,H);
   const ok=pickOverlay();if(ok&&!ds(ok).D)ensure(ok).then(schedule,()=>{});
   OV=ok;regUI();
   const jp=DS.jp&&DS.jp.D?DS.jp:null,ov=ok&&ds(ok).D?ds(ok):null,wd=ds('as').D?ds('as'):null;
@@ -745,13 +756,16 @@ function draw(){
     else coast('land');
     ctx.restore();
   }
+  if(TH.grid){ctx.strokeStyle=TH.grid;ctx.lineWidth=1;ctx.beginPath();const sp=V.span>30?10:5;
+    for(let lo=Math.ceil(LON(0)/sp)*sp;lo<=LON(W);lo+=sp){ctx.moveTo(X(lo),0);ctx.lineTo(X(lo),H)}
+    for(let la=Math.ceil(LAT(H)/sp)*sp;la<=LAT(0);la+=sp){ctx.moveTo(0,Y(la));ctx.lineTo(W,Y(la))}ctx.stroke()}
   // 2) 県境と地方の境目（色の面の上、等圧線の下）
   if(lay.bd&&window.BORDERS){
     const line=(arr,w,c,dash)=>{ctx.lineWidth=w;ctx.strokeStyle=c;ctx.setLineDash(dash);ctx.beginPath();
       for(const r of arr)for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();ctx.setLineDash([])};
     const z=V.span>12;
-    line(BORDERS.pref,z?0.6:1,'rgb(60 60 60/.55)',[4,3]);
-    line(BORDERS.reg,z?1.4:2.2,'rgb(60 60 60/.75)',[]);
+    line(BORDERS.pref,z?0.6:1,EVA?'rgb(255 150 30/.4)':'rgb(60 60 60/.55)',[4,3]);
+    line(BORDERS.reg,z?1.4:2.2,EVA?'rgb(255 150 30/.7)':'rgb(60 60 60/.75)',[]);
   }
   // 3) 等圧線と寒気の線
   const stroke=(lines,cvt,color,w,dash)=>{
@@ -762,9 +776,9 @@ function draw(){
   for(const L of layers){if(!L.f)continue;use(L.d);ctx.save();clipTo(L.clip);const f=L.f,cvt=g2px(G,UP);
     // 2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく細い破線にし、全国より引いたときは省く（4hPaごと＝天気図と同じ）
     // 太さは tenki.jp の実況天気図に寄せる：4hPaごとの実線は約1.5px、20hPaごとは約3px（どちらも濃い色）。2hPaの補助線は細い破線
-    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%4&&V.span>30)continue;else v%4?stroke(lines,cvt,'rgb(30 30 30/.5)',0.9,[5,4]):stroke(lines,cvt,'rgb(25 25 25/.9)',v%20===0?3:1.5);
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%4&&V.span>30)continue;else v%4?stroke(lines,cvt,TH.iso2,0.9,[5,4]):stroke(lines,cvt,TH.iso,v%20===0?3:1.5);
     if(lay.fm==='t2'&&f.T2u){f.z0=f.z0||contour(f.T2u,0);stroke(f.z0,cvt,'rgb(255 255 255/.9)',1.6)} // 地上0℃の線
-    if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
+    if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,TH.c6,3);stroke(f.cold[1].lines,cvt,TH.c12,4)}
     if(lay.wl==='up'&&f.U8)arrows(f.U8,f.V8,30);else if(lay.wl==='sfc'&&f.U10)arrows(f.U10,f.V10,15);
     ctx.restore()}
   // 3b) 500hPa（上空約5500m）の寒気。広域（GFS・2°）だけが持つ。上空の寒気は大きく広がるので粗い格子で足り、
@@ -772,16 +786,16 @@ function draw(){
   let U5=null;
   if(lay.u5&&wd){use(wd);const q=where(wd),f=q&&frameAt(q[0],q[1]);
     if(f&&f.T5u){f.u5=f.u5||[-30,-36].map(L=>({L,lines:contour(f.T5u,L)}));U5={f,cvt:g2px(G,UP)};
-      stroke(f.u5[0].lines,U5.cvt,'#0a8f86',2.6,[10,6]);stroke(f.u5[1].lines,U5.cvt,'#c2185b',3,[10,6])}}
+      stroke(f.u5[0].lines,U5.cvt,TH.u30,2.6,[10,6]);stroke(f.u5[1].lines,U5.cvt,TH.u36,3,[10,6])}}
   // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
   const label=(txt,x,y,color,size)=>{
-    ctx.font=`700 ${size}px "Hiragino Sans","Noto Sans JP",sans-serif`;const w=ctx.measureText(txt).width+6,h=size+4;
+    ctx.font=`${TH.fw} ${size}px ${TH.font}`;const w=ctx.measureText(txt).width+6,h=size+4;
     const b=[x-w/2,y-h/2,x+w/2,y+h/2];
     if(x<w/2||x>W-w/2||y<h/2||y>H-h/2)return false;
     if(boxes.some(q=>b[0]<q[2]&&b[2]>q[0]&&b[1]<q[3]&&b[3]>q[1]))return false;
     boxes.push(b);ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.lineWidth=3;ctx.strokeStyle='rgb(255 255 255/.85)';ctx.strokeText(txt,x,y);ctx.fillStyle=color;ctx.fillText(txt,x,y);return true;
+    ctx.lineWidth=3;ctx.strokeStyle=TH.halo;ctx.strokeText(txt,x,y);ctx.fillStyle=color;ctx.fillText(txt,x,y);return true;
   };
   // 線の中ほどにラベルを置く（短すぎる線、他のラベルと重なる場所、その層の範囲の外は避ける）
   const tag=(lines,cvt,txt,color,size,clip)=>{
@@ -794,13 +808,13 @@ function draw(){
   // 高・低とスキー場はラベルより先に場所を取る
   for(const L of layers){if(!L.f||!lay.hl||!L.f.hl)continue;use(L.d);
     for(const e of L.f.hl){const x=X(G.w+e.i*G.st),y=Y(G.s+e.j*G.st);if(!inClip(L.clip,x,y))continue;
-      if(label(e.h?'高':'低',x,y-8,e.h?'#1e4fd0':'#d42318',22))label(String(Math.round(e.v)),x,y+12,'#222',11)}}
+      if(label(e.h?'高':'低',x,y-8,e.h?TH.hi:TH.lo,22))label(String(Math.round(e.v)),x,y+12,TH.lab,11)}}
   spots(boxes,label);
   for(const L of layers){if(!L.f)continue;use(L.d);const f=L.f,cvt=g2px(G,UP);
     if(lay.fm==='t2'&&f.z0)tag(f.z0,cvt,'0℃','#0b3d6b',11,L.clip);
-    if(lay.cold&&f.cold){tag(f.cold[0].lines,cvt,'−6℃','#1238a8',12,L.clip);tag(f.cold[1].lines,cvt,'−12℃','#7a1fa2',12,L.clip)}
-    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%G.lab===0)tag(lines,cvt,String(v),'#222',11,L.clip)}
-  if(U5){tag(U5.f.u5[0].lines,U5.cvt,'500hPa −30℃','#0a6b64',11,null);tag(U5.f.u5[1].lines,U5.cvt,'500hPa −36℃','#9c1249',11,null)}
+    if(lay.cold&&f.cold){tag(f.cold[0].lines,cvt,'−6℃',TH.c6,12,L.clip);tag(f.cold[1].lines,cvt,'−12℃',TH.c12,12,L.clip)}
+    if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%G.lab===0)tag(lines,cvt,String(v),TH.lab,11,L.clip)}
+  if(U5){tag(U5.f.u5[0].lines,U5.cvt,'500hPa −30℃',EVA?TH.u30:'#0a6b64',11,null);tag(U5.f.u5[1].lines,U5.cvt,'500hPa −36℃',EVA?TH.u36:'#9c1249',11,null)}
   if(lay.fm==='sst'&&SST){const cvt=g2px(JPG(),SST.u.f);for(const {L:v,lines} of SST.iso)if(v%4===0)tag(lines,cvt,v+'℃','#0b3d6b',11,null)}
   // 選んだ色のデータが無いとき：黙って白い地図を出すと「0」と読めてしまうので、はっきり書く
   const miss=lay.fm==='sd'&&layers.length&&!anySD?'このデータでは積雪が出ない（モデルが積雪を出していない）'
@@ -818,11 +832,11 @@ function spots(boxes,label){
   const list=RESORTS.filter(s=>{if(s.loc&&V.span>LOCSPAN&&s!==F)return false;const x=X(s.lon),y=Y(s.lat);return x>-m&&x<W+m&&y>-m&&y<H+m}).sort((a,b)=>rank(a)-rank(b));
   shown=list;
   for(const s of [...list].reverse()){const x=X(s.lon),y=Y(s.lat),me=s===F,r=me?6:s.loc?3.2:4;  // 注目と主要が上に来るよう、逆順に描く
-    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=me?3:s.loc?1.2:1.5;ctx.strokeStyle=me?'#e8251a':s.loc?'#444':'#111';ctx.stroke()}
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=TH.dot;ctx.fill();ctx.lineWidth=me?3:s.loc?1.2:1.5;ctx.strokeStyle=me?TH.me:s.loc?(EVA?'#a35a10':'#444'):TH.dotl;ctx.stroke()}
   for(const s of list)boxes.push([X(s.lon)-5,Y(s.lat)-5,X(s.lon)+5,Y(s.lat)+5]);
   for(const s of list){if(V.span>10&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:s.loc?11:12;
-    ctx.font=`700 ${sz}px "Hiragino Sans","Noto Sans JP",sans-serif`;const w=ctx.measureText(s.n).width;
-    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?'#c41a10':s.loc?'#333':'#111',sz))break}
+    ctx.font=`${TH.fw} ${sz}px ${TH.font}`;const w=ctx.measureText(s.n).width;
+    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?TH.me:s.loc?(EVA?'#c98a3a':'#333'):TH.lab,sz))break}
 }
 function readout(){
   const d=fds();

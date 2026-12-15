@@ -68,6 +68,7 @@ jobs:
       - name: 公開するファイルを集める
         run: |
           cp *.html *.js _site/
+          node tools/make-eva.js _site   # 別の見た目のページ（map.html から作る）
           mkdir -p _site/data/history
           cp -r data/history/. _site/data/history/ 2>/dev/null || true
           ls -la _site _site/data
