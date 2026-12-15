@@ -20,6 +20,7 @@ button:focus-visible,a.btn:focus-visible,input:focus-visible{outline:2px solid r
 #head .hb{display:flex;gap:8px;flex-wrap:wrap} /* 目盛りの .bar（高さ14px）と名前を分ける。同じだとボタンが潰れて下の文と重なっていた */
 #find{font-size:clamp(16px,2.4vw,20px);font-weight:600;margin:12px 0}
 #find b{color:rgb(var(--snow))}
+#find .sep{color:var(--sub)}
 #err{color:var(--acc);font-weight:600}
 #tools{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -107,7 +108,7 @@ details{margin-top:28px}
 <div id="tools">
   <div class="row"><span class="segl">地域</span><span id="reg" class="chips" role="group" aria-label="地域"></span></div>
   <div class="row">
-    <span class="segl">注目のゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select>
+    <span class="segl">ゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select>
     <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
   </div>
 </div>
@@ -126,48 +127,46 @@ details{margin-top:28px}
     </div>
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
     <h2 id="fh">注目のゲレンデ付近の推移</h2>
-    <div class="sl">上空1500m付近の気温（850hPa）</div>
+    <div class="sl">上空の気温</div>
     <div id="strip" class="strip" role="list"></div>
-    <div class="sl">降水（その時刻までの3時間。青系＝雪、緑〜赤＝雨）</div>
+    <div class="sl">降水 3h（青＝雪・緑〜赤＝雨）</div>
     <div id="strip2" class="strip" role="list"></div>
-    <div class="sl">積雪（地面に積もっている深さ。モデルの値）</div>
+    <div class="sl">積雪</div>
     <div id="strip3" class="strip" role="list"></div>
     <div id="days"></div>
-    <div class="sub" id="fsub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今。データは1時間ごとで、その間（分）は前後から推定してなめらかにつなぐ</div>
-    <div class="sub" style="margin-top:6px">地図：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄ると、その地方の細かいデータに切り替わる。スキー場の点をタップすると天気が出る</div>
 
     <div class="chk">
-      <label><input type="checkbox" id="L_cold" checked>−6℃／−12℃の線</label>
+      <label><input type="checkbox" id="L_cold" checked>−6／−12℃</label>
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
       <label><input type="checkbox" id="L_hl" checked>高・低</label>
-      <label><input type="checkbox" id="L_bd" checked>県境・地方の境目</label>
-      <label><input type="checkbox" id="L_wind" checked>上空の風（矢印）</label>
+      <label><input type="checkbox" id="L_bd" checked>境界線</label>
+      <label><input type="checkbox" id="L_wind" checked>風</label>
     </div>
 
     <h2>目盛り</h2>
-    <div data-leg="cold"><div class="sl">上空1500m付近の気温（℃）</div>
+    <div data-leg="cold"><div class="sl">上空の気温 ℃</div>
     <div id="cbar" class="bar"></div>
     <div id="cnum" class="num"></div></div>
-    <div data-leg="pcp"><div class="sl">雪（3時間の降雪量 cm）</div>
+    <div data-leg="pcp"><div class="sl">雪 cm/3h</div>
     <div id="sbar" class="bar"></div>
     <div id="snum" class="num"></div>
-    <div class="sl">雨（3時間の降水量 mm）</div>
+    <div class="sl">雨 mm/3h</div>
     <div id="rbar" class="bar"></div>
     <div id="rnum" class="num"></div></div>
-    <div data-leg="sd"><div class="sl">積雪（地面に積もっている深さ cm）</div>
+    <div data-leg="sd"><div class="sl">積雪 cm</div>
     <div id="dbar" class="bar"></div>
     <div id="dnum" class="num"></div></div>
-    <div data-leg="sst"><div class="sl">海水温（℃・その日の平均。白い線は2℃ごと）</div>
+    <div data-leg="sst"><div class="sl">海水温 ℃（日平均・白線は2℃ごと）</div>
     <div id="tbar" class="bar"></div>
     <div id="tnum" class="num"></div></div>
-    <div id="legnone" class="sub">色なし（線と地図だけ）</div>
+    <div id="legnone" class="sub">色なし</div>
     <div class="legend">
-      <span><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
-      <span><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
-      <span><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線 全国4hPa・地方2hPaごと（20hPaごとに太線、4の倍数でない線は破線）</span>
-      <span>➜ 上空1500m付近の風（矢印の向き＝風が吹いていく方向、長さ＝強さ。30m/sで約32px）。地上の風は右上の数値で出す</span>
-      <span><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方の境目　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
-      <span>●＝スキー場（主要50か所）、小さい●＝ローカルのスキー場（72か所。寄ったときだけ）、赤い輪＝注目のゲレンデ。寄ると名前も出す（重なる所は省く）</span>
+      <span data-on="cold"><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
+      <span data-on="cold"><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
+      <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（全国4・地方2hPa）</span>
+      <span data-on="wind">➜ 上空の風（長さ＝強さ）</span>
+      <span data-on="bd"><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
+      <span>● 主要　・ ローカル（寄ると）　<span style="color:#e8251a">◯</span> 注目</span>
     </div>
   </div>
 </div>
@@ -175,9 +174,10 @@ details{margin-top:28px}
 <details>
 <summary>データと注意点</summary>
 <ul class="sub">
+  <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。推移の帯はタップでその時刻へ（赤い縦線＝今）。</li>
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
     それが無いか13時間より古いときだけ、この端末から直接取りに行く。データは1時間ごと。</li>
-  <li>1時間の間（分単位）は、前後2つの時刻の値を時間の割合で混ぜた推定。寒気の線や気温のようにゆっくり動くものは自然に見えるが、速く動く低気圧や雨雲は「移動」ではなく「薄れて隣で濃くなる」ように見え、間の時刻では低気圧が実際より浅く見えることがある。推定の時刻は「15:40（推定）」のように分まで出す。</li>
+  <li>1時間の間（分単位）は、前後2つの時刻の値を時間の割合で混ぜた推定。寒気の線や気温のようにゆっくり動くものは自然に見えるが、速く動く低気圧や雨雲は「移動」ではなく「薄れて隣で濃くなる」ように見え、間の時刻では低気圧が実際より浅く見えることがある。時刻の横の印が「予報」ならデータの時刻ちょうど、「推定」なら間の分。</li>
   <li>格子の間隔は、全国＝1°（沖縄・大東諸島まで含む644点）、地方＝0.4°（沖縄だけ海が広いので0.5°）。
     寄って見ている範囲の半分以上が地方に入ると、その地方の細かい格子を重ねる（範囲の外は全国の格子のまま）。</li>
   <li>海水温は Open-Meteo の海洋API（Marine）。全国の格子（1°）で、その日の平均を1日1回取る。時刻を動かしても変わらない。
@@ -209,10 +209,9 @@ const pad=n=>String(n).padStart(2,'0');
 const DOW='日月火水木金土';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>{if(v==null)return '–';const r=Math.round(v);return (r<0?'−':'')+Math.abs(r)}; // −0.4 を「−0」と出さない
-function lab(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) ${+t.slice(11,13)}時`}
-// 分つき。m＝その時刻からの分（0なら実データの時刻、それ以外は前後からの推定）
-function labm(t,m){if(!m)return lab(t);const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) ${+t.slice(11,13)}:${pad(m)}（推定）`}
-function md(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`}
+// 日時は桁をそろえる（MM/DD(曜) HH:00）。数字の幅が変わって文字がずれないように
+function lab(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${pad(d.getMonth()+1)}/${pad(d.getDate())}(${DOW[d.getDay()]}) ${t.slice(11,13)}:00`}
+function md(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${pad(d.getMonth()+1)}/${pad(d.getDate())}(${DOW[d.getDay()]})`}
 function nowKey(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}T${pad(n.getHours())}:00`}
 
 // 850hPa気温の色。寒いほど青→紫、暖かいほど黄→赤
@@ -548,24 +547,24 @@ function prepF(){
 function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-6?'山で雪の目安':'雪の目安（−6℃）に届かない'}
 function summary(){
   const nm=esc(F.n);
-  $('fh').textContent=`${F.n}付近の推移`;
+  $('fh').textContent=`${F.n} の推移`;
   if(!fIn){$('find').textContent='';return}
   const T=times(),nk=nowKey();let mi=-1;
   fT.forEach((v,k)=>{if(v!=null&&T[k]>=nk.slice(0,11)+'00:00'&&(mi<0||v<fT[mi]))mi=k});
   if(mi<0){$('find').textContent='';return}
   const f12=fT.findIndex((v,k)=>v!=null&&v<=-12&&T[k]>=nk);
   const f6=fT.findIndex((v,k)=>v!=null&&v<=-6&&T[k]>=nk);
-  let s=`今後10日で${nm}の上空が最も冷えるのは <b>${lab(T[mi])}ごろ（${fmt(fT[mi])}℃）</b>。`;
-  if(f12>=0)s+=` −12℃ を割るのは ${lab(T[f12])}ごろから。`;
-  else if(f6>=0)s+=` −12℃ までは届かず、−6℃ を割るのは ${lab(T[f6])}ごろから。`;
-  else s+=' −6℃ を割る時間帯はない。';
+  // 短く並べる：最も冷える時・−6／−12℃を割る時・まとまった雪・10日の雪の合計
+  const q=[`${nm}`,`最冷 <b>${lab(T[mi])} ${fmt(fT[mi])}℃</b>`];
+  if(f12>=0)q.push(`−12℃割れ ${lab(T[f12])}〜`);else if(f6>=0)q.push(`−6℃割れ ${lab(T[f6])}〜`);else q.push('−6℃割れなし');
   // 雪：格子の値なので山の上より少なめに出る。「いつ」を見る目安
   if(fds().D.S){
     let tot=0;fS1.forEach((v,k)=>{if(v!=null&&T[k]>nk)tot+=v});
     const big=fS.findIndex((v,k)=>v!=null&&v>=2&&T[k]>=nk);
-    s+=big>=0?` まとまった雪（3時間で2cm以上）は <b>${lab(T[big])}ごろから</b>。`:' 3時間で2cm以上の雪はない。';
-    s+=`<span class="sub"> ${nm}付近の今後10日の雪 計${Math.round(tot)}cm（格子の値）</span>`;
+    q.push(big>=0?`まとまった雪 <b>${lab(T[big])}〜</b>`:'まとまった雪なし');
+    q.push(`10日の雪 ${Math.round(tot)}cm`);
   }
+  const s=q.join('<span class="sep"> ・ </span>');
   $('find').innerHTML=s;
 }
 function buildStrip(){
@@ -756,21 +755,23 @@ function readout(){
   const k1=Math.min(k+1,D.times.length-1),w=tm/60,mx=(A,i0=k,i1=k1)=>A[i0]==null||A[i1]==null?A[i0]:A[i0]+(A[i1]-A[i0])*w;
   const v=mx(fT),p0=at(fill(D.P[k],NX,NY),F.lat,F.lon),p1=tm?at(fill(D.P[k1],NX,NY),F.lat,F.lon):p0,p=p0==null||p1==null?p0:p0+(p1-p0)*w;
   // 時刻は分まで（ちょうどの時刻＝予報の値、それ以外＝前後からの推定）。印は同じ幅で入れ替える
+  // 1行目：年月日・曜日・時分（桁をそろえる）と印。2行目：上空の気温
   const d0=new Date(tkey.slice(0,10)+'T00:00:00');
-  $('now').innerHTML=`${d0.getMonth()+1}/${d0.getDate()}(${DOW[d0.getDay()]}) <span class="tm">${+tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
-  // 降水＝雨＋雪の水換算（mm）、降雪＝雪（cm）。どちらもその時刻までの3時間
+  $('now').innerHTML=`${d0.getFullYear()}/${pad(d0.getMonth()+1)}/${pad(d0.getDate())}(${DOW[d0.getDay()]}) <span class="tm">${tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)} 上空 ${fmt(v)}℃</span>`;
+  // 下の数値は、いま見ている色に合わせて要るものだけ（項目の数は色ごとに固定。再生中に増減して動かないように）
   const r=fR.length?Math.max(0,mx(fR)||0):null,sn=fS.length?Math.max(0,mx(fS)||0):null,f1=x=>x.toFixed(1);
-  const it=[[judge(v)||'–',''],['気圧',p!=null?Math.round(p)+'hPa':'–'],
-    ['3時間の降水',r==null?'–':f1(r+sn/0.7)+'mm'],['3時間の降雪',sn==null?'–':f1(sn)+'cm'],['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],
-    ['上空の風',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],['地上の風',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']];
-  $('nows').innerHTML=it.map(([k,x])=>`<span>${esc(k)}${x?` <b>${esc(x)}</b>`:''}</span>`).join('');
+  const J=v==null?'':v<=-12?'大雪の目安':v<=-6?'山は雪':'雪には暖かい';
+  const I={j:[J,''],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
+    d:['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],w8:['風 上空',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],w10:['風 地上',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']};
+  const it={cold:['j','p','w8'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
+  $('nows').innerHTML=it.map(x=>{const [k,y]=I[x];return `<span>${esc(k)}${y?` <b>${esc(y)}</b>`:''}</span>`}).join('');
 }
 function stamp(){
   const b=DS.jp&&DS.jp.D?DS.jp:fds();if(!b)return;
-  const t=new Date(b.D.at),src={site:'（自動）',cache:'（保存分）',direct:'（この端末から）'}[b.src]||'';
-  let s=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${src} ・ 今後10日・1時間ごと（間は推定）`;
-  if(OV)s+=ds(OV).D?` ・ ${REGIONS[OV].name}は細かい格子`:` ・ ${REGIONS[OV].name}の細かい格子を読み込み中…`;
-  if(lay.fm==='sst'&&SSTday)s+=` ・ 海水温は ${md(SSTday)} の平均`;
+  const t=new Date(b.D.at),src={cache:'（保存分）',direct:'（端末から取得）'}[b.src]||'';
+  let s=`更新 ${t.getFullYear()}/${pad(t.getMonth()+1)}/${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}${src}`;
+  if(OV&&!ds(OV).D)s+=` ・ ${REGIONS[OV].name}を読み込み中…`;
+  if(lay.fm==='sst'&&SSTday)s+=` ・ 海水温 ${md(SSTday)}`;
   $('stamp').textContent=s;
 }
 function markSel(){const c=cur();for(const id of ['strip','strip2','strip3'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===c));$('slider').value=c*60+tm}
@@ -856,6 +857,7 @@ $('zout').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.6));
 function legUI(){
   for(const e of document.querySelectorAll('[data-leg]'))e.hidden=!e.dataset.leg.split(' ').includes(lay.fm);
   $('legnone').hidden=lay.fm!=='off';
+  for(const e of document.querySelectorAll('[data-on]'))e.hidden=!lay[e.dataset.on]; // 消している線の説明は出さない
 }
 
 // ---------- 操作：時刻・表示の切替 ----------
@@ -881,7 +883,7 @@ $('play').addEventListener('click',()=>{
 $('slider').addEventListener('input',e=>{stop();goPos(+e.target.value/60)});
 for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(tm?cur():cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
-for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();schedule()});
+for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();legUI();schedule()});
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
 $('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();schedule()});
 fmUI();
