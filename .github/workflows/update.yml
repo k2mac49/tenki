@@ -49,6 +49,7 @@ jobs:
         run: |
           pip install --quiet eccodes numpy
           python3 tools/fetch-wide.py _site/data
+          node tools/check-seam.js _site/data
 
       - name: 履歴CSVをコミット
         run: |
