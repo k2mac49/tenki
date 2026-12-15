@@ -47,7 +47,15 @@ async function om(params, weight, base = OM) {
   const url = base + '?' + new URLSearchParams(params);
   for (let t = 0; ; t++) {
     await budget(weight);
-    const r = await fetch(url);
+    let r;
+    // 通信そのものの失敗（接続が切れた等）は、理由を記録して2回まで取り直す。
+    // 「fetch failed」だけでは原因が分からず、海水温の初回（2026-12-15）が何で落ちたのか追えなかったため
+    try { r = await fetch(url, { signal: AbortSignal.timeout(60000) }); }
+    catch (e) {
+      const why = [e.name, e.message, e.cause && (e.cause.code || e.cause.message)].filter(Boolean).join(' / ');
+      if (t < 2) { log(`  通信の失敗（${why}）。${(t + 1) * 10}秒待って取り直す`); await sleep((t + 1) * 10000); continue; }
+      throw new Error(why);
+    }
     let j = null;
     try { j = await r.json(); } catch (e) { /* 本文がJSONでないときは下で扱う */ }
     if (r.ok) return Array.isArray(j) ? j : [j];
@@ -74,6 +82,7 @@ async function sst() {
   const G = REGIONS.jp, { pts } = gridOf(G), v = [];
   for (let k = 0; k < pts.length; k += 90) {
     const c = pts.slice(k, k + 90);
+    log(`  海水温 ${k + c.length}/${pts.length}点`);
     const res = await om({
       latitude: c.map(p => p[0]).join(','), longitude: c.map(p => p[1]).join(','),
       hourly: 'sea_surface_temperature', timezone: 'Asia/Tokyo', forecast_days: '1',
