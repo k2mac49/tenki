@@ -165,17 +165,16 @@
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push([rd(G.s + j * G.st), rd(G.w + i * G.st)]);
     return { nx, ny, pts };
   }
-  // データ形式の印。末尾の p2＝降水・積雪入り（p1＝降水まで）。ページと取得スクリプトで同じものを使い、違えば取り直す
-  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p2`;
+  // データ形式の印。末尾の p3＝1時間ごと（p2＝3時間ごと・降水と積雪入り）。ページと取得スクリプトで同じものを使い、違えば取り直す
+  const gkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},p3`;
 
-  // 降水は「その時刻までの1時間」の量なので、3時間ぶん（i-2〜i）を足す。
-  // 雨＝降水−雪の水換算（雪1cm≒水0.7mm。Open-Meteo の換算に合わせる）
+  // 1時間ごとにそのまま持つ（以前は3時間ごとに間引いていた。取得の回数は同じで、捨てていた分を残すだけ）。
+  // 降水は「その時刻までの1時間」の量。雨＝降水−雪の水換算（水1mm≒雪0.7cm。Open-Meteo の換算に合わせる）
+  // ページは3時間ぶんを足して「その時刻までの3時間」として塗る（色の目盛りを3時間量のまま保つため）
   const r1 = v => (v == null ? null : Math.round(v * 10) / 10);
   function pack(locs, G) {
-    const time = locs[0].hourly.time, idx = [];
-    time.forEach((t, i) => { if (+t.slice(11, 13) % 3 === 0) idx.push(i); });
-    const sum3 = (a, i) => { let v = 0, n = 0; for (let k = Math.max(0, i - 2); k <= i; k++) if (a && a[k] != null) { v += a[k]; n++; } return n ? v : null; };
-    const rs = locs.map(l => idx.map(i => { const pr = sum3(l.hourly.precipitation, i), sn = sum3(l.hourly.snowfall, i);
+    const time = locs[0].hourly.time, idx = time.map((_, i) => i);
+    const rs = locs.map(l => idx.map(i => { const pr = l.hourly.precipitation && l.hourly.precipitation[i], sn = l.hourly.snowfall && l.hourly.snowfall[i];
       return pr == null ? [null, null] : [r1(Math.max(0, pr - (sn || 0) / 0.7)), r1(sn || 0)]; }));
     return {
       at: Date.now(), key: gkey(G), times: idx.map(i => time[i]),

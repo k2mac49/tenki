@@ -112,20 +112,20 @@ details{margin-top:28px}
     <div id="now">–</div>
     <div class="sub" id="nows"></div>
     <div id="ctl">
-      <button id="prev" aria-label="3時間前">◀</button>
+      <button id="prev" aria-label="1時間前">◀</button>
       <button id="play" aria-label="再生">▶︎ 再生</button>
-      <button id="next" aria-label="3時間後">▶</button>
+      <button id="next" aria-label="1時間後">▶</button>
     </div>
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
     <h2 id="fh">注目のゲレンデ付近の推移</h2>
     <div class="sl">上空1500m付近の気温（850hPa）</div>
     <div id="strip" class="strip" role="list"></div>
-    <div class="sl">降水（3時間ごと。青系＝雪、緑〜赤＝雨）</div>
+    <div class="sl">降水（その時刻までの3時間。青系＝雪、緑〜赤＝雨）</div>
     <div id="strip2" class="strip" role="list"></div>
     <div class="sl">積雪（地面に積もっている深さ。モデルの値）</div>
     <div id="strip3" class="strip" role="list"></div>
     <div id="days"></div>
-    <div class="sub" id="fsub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今</div>
+    <div class="sub" id="fsub">色は下の目盛りと同じ。タップでその時刻へ。赤い縦線＝今。データは1時間ごとで、その間（分）は前後から推定してなめらかにつなぐ</div>
     <div class="sub" style="margin-top:6px">地図：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄ると、その地方の細かいデータに切り替わる。スキー場の点をタップすると天気が出る</div>
 
     <div class="chk">
@@ -166,14 +166,15 @@ details{margin-top:28px}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
-    それが無いか13時間より古いときだけ、この端末から直接取りに行く。図は3時間ごと。</li>
+    それが無いか13時間より古いときだけ、この端末から直接取りに行く。データは1時間ごと。</li>
+  <li>1時間の間（分単位）は、前後2つの時刻の値を時間の割合で混ぜた推定。寒気の線や気温のようにゆっくり動くものは自然に見えるが、速く動く低気圧や雨雲は「移動」ではなく「薄れて隣で濃くなる」ように見え、間の時刻では低気圧が実際より浅く見えることがある。推定の時刻は「15:40（推定）」のように分まで出す。</li>
   <li>格子の間隔は、全国＝1°（沖縄・大東諸島まで含む644点）、地方＝0.4°（沖縄だけ海が広いので0.5°）。
     寄って見ている範囲の半分以上が地方に入ると、その地方の細かい格子を重ねる（範囲の外は全国の格子のまま）。</li>
   <li>海水温は Open-Meteo の海洋API（Marine）。全国の格子（1°）で、その日の平均を1日1回取る。時刻を動かしても変わらない。
     格子が粗いので、湾の中や海岸すれすれの値は大まか。黒潮・対馬暖流と寒流の境目のような大きな流れを見る用途。</li>
   <li>スキー場の天気マークは、その日の代表的な天気（WMOの天気コード）。雪の降り方の強弱までは表さない。</li>
   <li>格子が粗いので、等圧線は気象庁の天気図ほど細かくない。前線も描けない。冬型の強さや寒気の南下の「流れ」を見る用途向け。</li>
-  <li>降水は3時間の合計。雪の水換算（1cm≒0.7mm）が雨より多いところを雪の色で塗る。雪雲は地形で局地的に決まるので、
+  <li>降水はその時刻までの3時間の合計（1時間ごとの量を3つ足す）。雪の水換算（雪0.7cm≒水1mm）が雨より多いところを雪の色で塗る。雪雲は地形で局地的に決まるので、
     全国（1°）では大まかな塊にしかならない。降り分けを見るなら地方の地図で。山の上の量は実際より少なく出やすい。</li>
   <li>積雪はモデルが計算した「地面に積もっている深さ」で、実測ではない。格子が粗く標高も低めに扱われるため、山では実際より少なく出やすい。
     増えるか減るかの傾向を見る用途。日本付近で優先される気象庁モデルは積雪を出さないので、空のときは「出ない」と表示する。</li>
@@ -198,6 +199,8 @@ const DOW='日月火水木金土';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>{if(v==null)return '–';const r=Math.round(v);return (r<0?'−':'')+Math.abs(r)}; // −0.4 を「−0」と出さない
 function lab(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) ${+t.slice(11,13)}時`}
+// 分つき。m＝その時刻からの分（0なら実データの時刻、それ以外は前後からの推定）
+function labm(t,m){if(!m)return lab(t);const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) ${+t.slice(11,13)}:${pad(m)}（推定）`}
 function md(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`}
 function nowKey(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}T${pad(n.getHours())}:00`}
 
@@ -333,10 +336,17 @@ function ensure(k,force){
     let x=await fromSite(d),src=x?'site':null;
     if(!x&&!force){try{const c=JSON.parse(localStorage.getItem(CACHE+k)||'null');if(c&&c.key===gkey(d.G)&&Date.now()-c.at<MAXAGE){x=c;src='cache'}}catch(e){}}
     if(!x){x=await fetchAll(d);src='direct';try{localStorage.setItem(CACHE+k,JSON.stringify(x))}catch(e){}}
-    d.D=x;d.memo=new Map();d.src=src;return d;
+    d.D=roll3(x);d.memo=new Map();d.src=src;return d;
   })();
   d.p.catch(e=>{d.p=null;showErr(e)});
   return d.p;
+}
+// 降水は1時間ごとの量で来る。色の目盛りと説明は「3時間の量」なので、その時刻までの3時間（k-2〜k）を足して R/S にする。
+// 1時間量は R1/S1 に残す（合計を出すとき用）。保存した分にも同じことをするので、元の形（R1 が無い）のときだけ行う
+function roll3(x){
+  if(!x||x.R1||!x.R)return x;
+  const r=A=>A.map((_,k)=>A[k].map((_,i)=>{let v=0,n=0;for(let j=Math.max(0,k-2);j<=k;j++){const w=A[j][i];if(w!=null){v+=w;n++}}return n?Math.round(v*10)/10:null}));
+  x.R1=x.R;x.S1=x.S;x.R=r(x.R);x.S=r(x.S);return x;
 }
 function showErr(e){
   $('err').textContent=(e.status===429?`Open-Meteo の回数制限にかかった（${e.message}）。1分ほど待ってから再取得。`:'予報を取得できなかった（'+e.message+'）。ネット接続を確認。');
@@ -421,6 +431,8 @@ function extrema(p){
   }
   return out;
 }
+// 作った絵の覚えておく数に上限を付ける（1時間ごとで240枚あり、全部覚えると全国だけで数十MBになる）
+function mset(m,k,v){m.set(k,v);while(m.size>36)m.delete(m.keys().next().value);return v}
 function frame(k){
   if(memo.has(k))return memo.get(k);
   const P=fill(D.P[k],NX,NY),T=fill(D.T[k],NX,NY),f={P,T};
@@ -432,7 +444,20 @@ function frame(k){
   // 積雪：海は null。塗るのは陸の形で切り抜くので、海側は隣の陸の値で埋めておく
   // （0で埋めると海岸近くの積雪が薄まり、海岸線に沿って白く抜けて見えるため）
   if(D.SD&&D.SD[k]&&D.SD[k].some(v=>v!=null)){const a=fillNull(D.SD[k],NX,NY);f.SDu=upsample(a,NX,NY,UP);f.SD=a}
-  memo.set(k,f);return f;
+  return mset(memo,k,f);
+}
+// 時刻 k から m 分進んだところの絵。前後2つの時刻の値を時間の割合で混ぜて推定する（m=0 はそのまま）
+function frameAt(k,m){
+  if(!m||k+1>=D.times.length)return frame(k);
+  const key=k+':'+m;if(memo.has(key))return memo.get(key);
+  const a=frame(k),b=frame(k+1),w=m/60;
+  const lu=(x,y)=>{if(!x||!y)return x||null;const o=new Float32Array(x.a.length);for(let i=0;i<o.length;i++)o[i]=x.a[i]+(y.a[i]-x.a[i])*w;return {a:o,nx:x.nx,ny:x.ny,f:x.f}};
+  const lr=(x,y)=>{if(!x||!y)return x||null;return x.map((v,i)=>v+(y[i]-v)*w)};
+  const f={P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu)};
+  if(f.Pu){let lo=Infinity,hi=-Infinity;for(const v of f.P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+    f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:contour(f.Pu,L)});f.hl=extrema(f.P)}
+  if(f.Tu)f.cold=coldLines(f.Tu,G.st);
+  return mset(memo,key,f);
 }
 // 寒気の線（−6℃・−12℃）。格子1〜2マスぶんしかない小さな閉じた輪は描かない
 // （しきい値すれすれの点が1つあるだけで小さな輪ができ、寒気の広がりとしては意味を持たないため）
@@ -446,7 +471,7 @@ function coldLines(u,st){
 // 全国（1°）と地方（0.4°）は同じ時刻でも格子の細かさで値が少し違い、そのままだと
 // 寒気の線・等圧線・色が地方の四角の縁でぷつりと切れたり段になったりするため。縁では全国と同じ値になるので線がつながる
 function seam(ovd,k,f,jpd,jf){
-  const key='b'+k+'@'+jpd.D.at;if(ovd.memo.has(key))return ovd.memo.get(key);
+  const key='b'+k+'@'+jpd.D.at;if(ovd.memo.has(key))return ovd.memo.get(key); // k＝時刻の番号（推定の分つきなら「番号:分」）
   const Go=ovd.G,Gj=jpd.G,B=1;
   const smp=(ju,lat,lon)=>{const x=Math.max(0,Math.min(ju.nx-1.001,(lon-Gj.w)/Gj.st*ju.f)),y=Math.max(0,Math.min(ju.ny-1.001,(lat-Gj.s)/Gj.st*ju.f)),i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,a=ju.a,n=ju.nx;
     return (a[j*n+i]*(1-u)+a[j*n+i+1]*u)*(1-v)+(a[(j+1)*n+i]*(1-u)+a[(j+1)*n+i+1]*u)*v};
@@ -458,7 +483,7 @@ function seam(ovd,k,f,jpd,jf){
   if(g.Pu){let lo=Infinity,hi=-Infinity;for(const v of g.Pu.a){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     g.isob=[];for(let L=Math.ceil(lo/Go.pst)*Go.pst;L<=hi;L+=Go.pst)g.isob.push({L,lines:contour(g.Pu,L)})}
   if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
-  ovd.memo.set(key,g);return g;
+  return mset(ovd.memo,key,g);
 }
 // 格子の値を任意の点で読む（双線形）
 function at(a,lat,lon){
@@ -470,17 +495,19 @@ function at(a,lat,lon){
 
 // ---------- 注目のゲレンデの推移と要約 ----------
 let tkey=null; // 見ている時刻（"YYYY-MM-DDTHH:00"）。組ごとに時刻の並びが少し違ってもよいよう、番号でなく時刻で持つ
+let tm=0;      // tkey から何分進んだところか（0〜59）。0以外は前後の時刻からの推定
 const cur=()=>Math.max(0,times().indexOf(tkey));
-let fT=[],fR=[],fS=[],fD=[],fIn=false;
+let fT=[],fR=[],fS=[],fS1=[],fD=[],fIn=false;
 // その組に積雪が1点でもあるか（モデルが積雪を出さないときは全部 null）
 const hasSD=()=>!!D&&!!D.SD&&D.SD.some(r=>r&&r.some(v=>v!=null));
 function prepF(){
-  const d=fds();fT=[];fR=[];fS=[];fD=[];fIn=!!d;
+  const d=fds();fT=[];fR=[];fS=[];fS1=[];fD=[];fIn=!!d;
   if(!d)return;
   use(d);
   fT=D.times.map((_,k)=>at(fill(D.T[k],NX,NY),F.lat,F.lon));
   const g=(A,k)=>A?Math.max(0,at(fill(A[k],NX,NY),F.lat,F.lon)||0):null;
   fR=D.times.map((_,k)=>g(D.R,k));fS=D.times.map((_,k)=>g(D.S,k));
+  fS1=D.S1?D.times.map((_,k)=>g(D.S1,k)):fS; // 合計は1時間量で足す（3時間の重なりを足すと3倍になる）
   if(hasSD())fD=D.times.map((_,k)=>{const r=D.SD[k];return r?Math.max(0,at(r.map(v=>v==null?0:v),F.lat,F.lon)):null});
 }
 function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-6?'山で雪の目安':'雪の目安（−6℃）に届かない'}
@@ -499,7 +526,7 @@ function summary(){
   else s+=' −6℃ を割る時間帯はない。';
   // 雪：格子の値なので山の上より少なめに出る。「いつ」を見る目安
   if(fds().D.S){
-    let tot=0;fS.forEach((v,k)=>{if(v!=null&&T[k]>=nk)tot+=v});
+    let tot=0;fS1.forEach((v,k)=>{if(v!=null&&T[k]>nk)tot+=v});
     const big=fS.findIndex((v,k)=>v!=null&&v>=2&&T[k]>=nk);
     s+=big>=0?` まとまった雪（3時間で2cm以上）は <b>${lab(T[big])}ごろから</b>。`:' 3時間で2cm以上の雪はない。';
     s+=`<span class="sub"> ${nm}付近の今後10日の雪 計${Math.round(tot)}cm（格子の値）</span>`;
@@ -516,7 +543,7 @@ function buildStrip(){
   $('days').innerHTML=T.map((t,k)=>t.endsWith('T00:00')?`<span style="left:${k/n*100}%">${+t.slice(5,7)}/${+t.slice(8,10)}</span>`:'').join('');
   // 狭い画面ではラベルが重なるので1日おきにする
   const sp=[...$('days').children];if(sp.length>1&&$('days').clientWidth/sp.length<38)sp.forEach((e,i)=>{if(i%2)e.remove()});
-  $('slider').max=Math.max(0,n-1);
+  $('slider').max=Math.max(0,n-1)*60; // 分の目盛り（1時間＝60）
 }
 function refreshFocus(){prepF();buildStrip();summary();schedule()}
 
@@ -595,8 +622,8 @@ function draw(){
   const layers=[];
   if(jp)layers.push({d:jp,clip:ov?['out',rect(ov)]:null});
   if(ov)layers.push({d:ov,clip:jp?['in',rect(ov)]:null});
-  for(const L of layers){L.k=L.d.D.times.indexOf(tkey);use(L.d);L.f=L.k>=0?frame(L.k):null}
-  if(layers.length===2&&layers[0].f&&layers[1].f)layers[1].f=seam(ov,layers[1].k,layers[1].f,jp,layers[0].f); // 地方の縁を全国につなぐ
+  for(const L of layers){L.k=L.d.D.times.indexOf(tkey);use(L.d);L.f=L.k>=0?frameAt(L.k,tm):null}
+  if(layers.length===2&&layers[0].f&&layers[1].f)layers[1].f=seam(ov,tm?layers[1].k+':'+tm:layers[1].k,layers[1].f,jp,layers[0].f); // 地方の縁を全国につなぐ
   if(!layers.length){use(ds('jp'));coast('land')}
   // 1) 色の面と陸
   let anySD=false;
@@ -690,19 +717,20 @@ function readout(){
   if(!d||!tkey){$('now').textContent='–';$('nows').textContent='';return}
   use(d);const k=d.D.times.indexOf(tkey);
   if(k<0){$('now').textContent=lab(tkey);$('nows').textContent='';return}
-  const v=fT[k],p=at(fill(D.P[k],NX,NY),F.lat,F.lon);
-  $('now').innerHTML=`${lab(tkey)} <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
-  $('nows').textContent=`${judge(v)}${fR.length?` ・ 3時間の降水：${pdesc(fR[k],fS[k])}`:''}${fD.length?` ・ 積雪 ${Math.round(fD[k]||0)}cm`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
+  const k1=Math.min(k+1,D.times.length-1),w=tm/60,mx=(A,i0=k,i1=k1)=>A[i0]==null||A[i1]==null?A[i0]:A[i0]+(A[i1]-A[i0])*w;
+  const v=mx(fT),p0=at(fill(D.P[k],NX,NY),F.lat,F.lon),p1=tm?at(fill(D.P[k1],NX,NY),F.lat,F.lon):p0,p=p0==null||p1==null?p0:p0+(p1-p0)*w;
+  $('now').innerHTML=`${labm(tkey,tm)} <span class="v">${esc(F.n)}の上空 ${fmt(v)}℃</span>`;
+  $('nows').textContent=`${judge(v)}${fR.length?` ・ 3時間の降水：${pdesc(mx(fR),mx(fS))}`:''}${fD.length?` ・ 積雪 ${Math.round(mx(fD)||0)}cm`:''}${p!=null?` ・ 気圧 ${Math.round(p)}hPa`:''}`;
 }
 function stamp(){
   const b=DS.jp&&DS.jp.D?DS.jp:fds();if(!b)return;
   const t=new Date(b.D.at),src={site:'（自動）',cache:'（保存分）',direct:'（この端末から）'}[b.src]||'';
-  let s=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${src} ・ 今後10日・3時間ごと`;
+  let s=`${t.getMonth()+1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())} 取得${src} ・ 今後10日・1時間ごと（間は推定）`;
   if(OV)s+=ds(OV).D?` ・ ${REGIONS[OV].name}は細かい格子`:` ・ ${REGIONS[OV].name}の細かい格子を読み込み中…`;
   if(lay.fm==='sst'&&SSTday)s+=` ・ 海水温は ${md(SSTday)} の平均`;
   $('stamp').textContent=s;
 }
-function markSel(){const c=cur();for(const id of ['strip','strip2','strip3'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===c));$('slider').value=c}
+function markSel(){const c=cur();for(const id of ['strip','strip2','strip3'])[...$(id).children].forEach((e,k)=>e.classList.toggle('sel',k===c));$('slider').value=c*60+tm}
 
 // ---------- スキー場のカード（地図の点をタップ） ----------
 let cardS=null;
@@ -789,19 +817,27 @@ function legUI(){
 
 // ---------- 操作：時刻・表示の切替 ----------
 let timer=null;
-function go(k){const T=times();if(!T.length)return;tkey=T[Math.max(0,Math.min(T.length-1,k))];if(cardS)openCard(cardS);schedule()}
-function stop(){if(timer){clearInterval(timer);timer=null}$('play').textContent='▶︎ 再生'}
-$('prev').addEventListener('click',()=>{stop();go(cur()-1)});
+function go(k){const T=times();if(!T.length)return;tkey=T[Math.max(0,Math.min(T.length-1,k))];tm=0;if(cardS)openCard(cardS);schedule()}
+// 分単位の位置（時刻の番号＋分/60）へ。最後の時刻より先は無いので、そこで止める
+function goPos(x){const T=times();if(!T.length)return;x=Math.max(0,Math.min(T.length-1,x));const k=Math.floor(x),m=Math.round((x-k)*60);
+  if(m>=60){tkey=T[Math.min(T.length-1,k+1)];tm=0}else{const c=tkey;tkey=T[k];tm=k>=T.length-1?0:m;if(cardS&&c!==tkey)openCard(cardS)}schedule()}
+const tpos=()=>cur()+tm/60;
+function stop(){if(timer){cancelAnimationFrame(timer);timer=null}$('play').textContent='▶︎ 再生'}
+$('prev').addEventListener('click',()=>{stop();go(tm?cur():cur()-1)}); // 推定の途中なら、まずその時刻ちょうどへ
 $('next').addEventListener('click',()=>{stop();go(cur()+1)});
+// 再生：1時間を0.25秒で流し、その間は分単位で推定してなめらかに動かす（10日で約1分）
+const HOURMS=250;
 $('play').addEventListener('click',()=>{
   if(timer){stop();return}const T=times();if(!T.length)return;
-  if(cur()>=T.length-1)go(0);
+  if(tpos()>=T.length-1)go(0);
   $('play').textContent='⏸ 停止';
-  timer=setInterval(()=>{if(cur()>=times().length-1){stop();return}go(cur()+1)},500);
+  let last=performance.now();
+  const step=t=>{const x=tpos()+(t-last)/HOURMS;last=t;if(x>=times().length-1){goPos(times().length-1);stop();return}goPos(x);timer=requestAnimationFrame(step)};
+  timer=requestAnimationFrame(step);
 });
-$('slider').addEventListener('input',e=>{stop();go(+e.target.value)});
+$('slider').addEventListener('input',e=>{stop();goPos(+e.target.value/60)});
 for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{const i=e.target.closest('i[data-k]');if(i){stop();go(+i.dataset.k)}});
-document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(tm?cur():cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
 for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();schedule()});
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
 $('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();schedule()});
@@ -825,7 +861,8 @@ $('focus').addEventListener('change',e=>setFocus(e.target.value));
 
 const ro=new ResizeObserver(()=>{schedule();if(fds())buildStrip()});ro.observe($('wrap'));
 // はじめ：注目の地方と全国を並行して読む。時刻は「今」に合わせる（どちらか先に来た方で決める）
-function initT(){if(tkey)return;const T=times(),nk=nowKey();tkey=T[0];T.forEach(t=>{if(t<=nk)tkey=t})}
+// はじめは今の時刻に分まで合わせる（データの時刻の間なら推定で出す）
+function initT(){if(tkey)return;const T=times(),nk=nowKey();tkey=T[0];T.forEach(t=>{if(t<=nk)tkey=t});tm=tkey===nk&&T.indexOf(tkey)<T.length-1?new Date().getMinutes():0}
 schedule();
 ensure(F.ar).then(()=>{initT();refreshFocus()},()=>{});
 ensure('jp').then(()=>{initT();if(!ds(F.ar).D)refreshFocus();else schedule()},()=>{});
