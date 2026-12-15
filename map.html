@@ -176,7 +176,7 @@ details{margin-top:28px}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。推移の帯はタップでその時刻へ（赤い縦線＝今）。</li>
-  <li>東アジアの広域（全国の範囲の外）は、米国海洋大気庁（NOAA）の全球モデル GFS（パブリックドメイン）を2°おきにしたもの。3時間ごとで、Open-Meteo（日本付近は気象庁モデル優先）とは別のモデルなので、全国の枠の縁で少し食い違う分はなめらかにつないでいる。前線は描けない。</li>
+  <li>東アジアの広域（全国の範囲の外）は、米国海洋大気庁（NOAA）の全球モデル GFS（パブリックドメイン）を2°おきにしたもの。3時間ごとで、Open-Meteo（日本付近は気象庁モデル優先）とは別のモデルなので、全国の枠の縁で食い違う（冬の大陸では海面気圧が20hPa以上違うこともある）。枠の外側5°で広域のほうを全国の値へ寄せてつないでいる（日本付近の値は変えない）。前線は描けない。</li>
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
     それが無いか13時間より古いときだけ、この端末から直接取りに行く。データは1時間ごと。</li>
   <li>1時間の間（分単位）は、前後2つの時刻の値を時間の割合で混ぜた推定。寒気の線や気温のようにゆっくり動くものは自然に見えるが、速く動く低気圧や雨雲は「移動」ではなく「薄れて隣で濃くなる」ように見え、間の時刻では低気圧が実際より浅く見えることがある。時刻の横の印が「予報」ならデータの時刻ちょうど、「推定」なら間の分。</li>
@@ -503,7 +503,7 @@ function coldLines(u,st){
 // 寒気の線・等圧線・色が地方の四角の縁でぷつりと切れたり段になったりするため。縁では全国と同じ値になるので線がつながる
 function seam(ovd,k,f,jpd,jf){
   const key='b'+k+'@'+jpd.D.at;if(ovd.memo.has(key))return ovd.memo.get(key); // k＝時刻と、つなぐ相手を表す文字列
-  const Go=ovd.G,Gj=jpd.G,B=Math.max(1,Gj.st); // つなぐ幅：外側の格子1つぶん以上（広域へは2°）
+  const Go=ovd.G,Gj=jpd.G,B=1;
   const smp=(ju,lat,lon)=>{const x=Math.max(0,Math.min(ju.nx-1.001,(lon-Gj.w)/Gj.st*ju.f)),y=Math.max(0,Math.min(ju.ny-1.001,(lat-Gj.s)/Gj.st*ju.f)),i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,a=ju.a,n=ju.nx;
     return (a[j*n+i]*(1-u)+a[j*n+i+1]*u)*(1-v)+(a[(j+1)*n+i]*(1-u)+a[(j+1)*n+i+1]*u)*v};
   const mix=(u,ju)=>{if(!u||!ju)return u;const out=new Float32Array(u.a.length),s=Go.st/u.f;
@@ -544,6 +544,26 @@ function where(d){
   if(t<T[0])return t>=T[0]-360?[0,0]:null; // 広域は予報の始まりが少し後（GFS の発表時刻）。6時間以内なら最初の絵で埋める
   if(t>T[T.length-1])return null;let k=0;while(k+1<T.length&&T[k+1]<=t)k++;
   return [k,k+1<T.length?(t-T[k])/(T[k+1]-T[k]):0];
+}
+// 広域（GFS）を、全国（Open-Meteo）の枠の「外側」5°かけて全国の縁の値へ寄せる。
+// 別のモデルなので縁で食い違い、冬の大陸（中国東北部・沿海州など）では海面気圧が20hPa以上違うこともある。
+// 内側（全国）を寄せると北海道など日本の値まで変わってしまうので、外側の粗い広域のほうを曲げる。
+// 枠の縁では全国と同じ値になり、線がつながる。離れるほど広域の値に戻る
+function seamOut(od,key,f,id,jf){
+  key='o'+key;if(od.memo.has(key))return od.memo.get(key);
+  const Go=od.G,Gi=id.G,B=5;
+  const smp=(ju,lat,lon)=>{const x=Math.max(0,Math.min(ju.nx-1.001,(lon-Gi.w)/Gi.st*ju.f)),y=Math.max(0,Math.min(ju.ny-1.001,(lat-Gi.s)/Gi.st*ju.f)),i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,a=ju.a,n=ju.nx;
+    return (a[j*n+i]*(1-u)+a[j*n+i+1]*u)*(1-v)+(a[(j+1)*n+i]*(1-u)+a[(j+1)*n+i+1]*u)*v};
+  const mix=(u,ju)=>{if(!u||!ju)return u;const out=new Float32Array(u.a),s=Go.st/u.f;
+    for(let y=0;y<u.ny;y++)for(let x=0;x<u.nx;x++){const lon=Go.w+x*s,lat=Go.s+y*s;
+      const dx=Math.max(Gi.w-lon,0,lon-Gi.e),dy=Math.max(Gi.s-lat,0,lat-Gi.n),d=Math.hypot(dx,dy);if(d>=B)continue;
+      const t=d/B,w=t*t*(3-2*t),o=y*u.nx+x;out[o]=w*u.a[o]+(1-w)*smp(ju,Math.max(Gi.s,Math.min(Gi.n,lat)),Math.max(Gi.w,Math.min(Gi.e,lon)))}
+    return {a:out,nx:u.nx,ny:u.ny,f:u.f}};
+  const g=Object.assign({},f,{Tu:mix(f.Tu,jf.Tu),Pu:mix(f.Pu,jf.Pu)});
+  if(g.Pu){let lo=Infinity,hi=-Infinity;for(const v of g.Pu.a){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+    g.isob=[];for(let L=Math.ceil(lo/Go.pst)*Go.pst;L<=hi;L+=Go.pst)g.isob.push({L,lines:isoLines(g.Pu,L,Go.st)})}
+  if(g.Tu)g.cold=coldLines(g.Tu,Go.st);
+  return mset(od.memo,key,g);
 }
 // 格子の値を任意の点で読む（双線形）
 function at(a,lat,lon){
@@ -691,8 +711,8 @@ function draw(){
   // 縁をなめらかにつなぐ：全国の縁を広域へ、地方の縁を全国へ（つないだ全国にさらにつなぐ）
   const tk=L=>L.k+':'+tm;
   const lw=layers.find(L=>L.d===wd&&L.f),lj=layers.find(L=>L.d===jp&&L.f),lo=layers.find(L=>L.d===ov&&L.f);
-  if(lw&&lj)lj.f=seam(jp,tk(lj)+'w'+wd.D.at,lj.f,wd,lw.f);
-  if(lj&&lo)lo.f=seam(ov,tk(lo)+(lw?'w'+wd.D.at:''),lo.f,jp,lj.f);
+  if(lj&&lo)lo.f=seam(ov,tk(lo),lo.f,jp,lj.f);
+  if(lw&&lj)lw.f=seamOut(wd,tk(lw)+'j'+jp.D.at+':'+tk(lj),lw.f,jp,lj.f); // 広域は、全国の枠の外側で全国に合わせる
   // 1) 色の面と陸
   let anySD=false;
   for(const L of layers){
