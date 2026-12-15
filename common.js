@@ -156,7 +156,7 @@
   // 広域（東アジア〜北西太平洋）。Open-Meteo ではなく NOAA の GFS（1°）を2°おきに抜いて使う（tools/fetch-wide.py）。
   // REGIONS に入れない（fetch-data.js が Open-Meteo で取りに行ってしまうため）。範囲と格子は fetch-wide.py と同じにする
   const WIDE = { name: '東アジア', w: 96, e: 180, s: 10, n: 62, st: 2, up: 4, pst: 2, lab: 4, names: false };
-  const wkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},gfs2`;
+  const wkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},gfs3`;
 
   // はじめて開いたときの表示（以前の9か所と、岩手の真ん中の雫石）
   const FAV0 = ['夏油高原', '雫石', '網張温泉', '八幡平', '安比高原', '蔵王温泉', '八甲田', '鳥海山', '月山'];

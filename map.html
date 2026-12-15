@@ -128,7 +128,7 @@ details{margin-top:28px}
     </div>
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
     <h2 id="fh">注目のゲレンデ付近の推移</h2>
-    <div class="sl">上空の気温</div>
+    <div class="sl">上空1500mの気温</div>
     <div id="strip" class="strip" role="list"></div>
     <div class="sl">降水 3h（青＝雪・緑〜赤＝雨）</div>
     <div id="strip2" class="strip" role="list"></div>
@@ -138,7 +138,8 @@ details{margin-top:28px}
 
     <div class="chk">
       <span class="wl"><span class="segl">風の矢印</span><span id="wl" class="seg" role="group" aria-label="風の矢印"><button data-w="sfc">地上</button><button data-w="up">上空</button><button data-w="off">なし</button></span></span>
-      <label><input type="checkbox" id="L_cold" checked>−6／−12℃</label>
+      <label><input type="checkbox" id="L_cold" checked>850hPa −6／−12℃</label>
+      <label><input type="checkbox" id="L_u5" checked>500hPa −30／−36℃</label>
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
       <label><input type="checkbox" id="L_hl" checked>高・低</label>
       <label><input type="checkbox" id="L_bd" checked>境界線</label>
@@ -165,8 +166,10 @@ details{margin-top:28px}
     <div id="tnum" class="num"></div></div>
     <div id="legnone" class="sub">色なし</div>
     <div class="legend">
-      <span data-on="cold"><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>−6℃：山で雪になる目安</span>
-      <span data-on="cold"><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>−12℃：大雪になりやすい目安</span>
+      <span data-on="cold"><span class="ln" style="border-top-width:3px;border-color:#1238a8"></span>850hPa −6℃：平地でも雪の目安</span>
+      <span data-on="cold"><span class="ln" style="border-top-width:4px;border-color:#7a1fa2"></span>850hPa −12℃：大雪の目安</span>
+      <span data-on="u5"><span class="ln" style="border-top-width:3px;border-color:#0a8f86;border-top-style:dashed"></span>500hPa −30℃：雪雲が発達しやすい（大雪の目安）</span>
+      <span data-on="u5"><span class="ln" style="border-top-width:3px;border-color:#c2185b;border-top-style:dashed"></span>500hPa −36℃：かなり強い寒気（大雪・雷）</span>
       <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（地上）4hPaごとに数字、太線は20hPaごと、破線は2hPa</span>
       <span id="legw"></span>
       <span data-on="bd"><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
@@ -196,7 +199,7 @@ details{margin-top:28px}
     増えるか減るかの傾向を見る用途。日本付近で優先される気象庁モデルは積雪を出さないので、空のときは「出ない」と表示する。</li>
   <li>この端末から直接取るときは、1回で地点数ぶんの回数を使う。無料枠は1分600回・1時間5,000回・1日1万回。
     端末で使った回数を数え、上限に近いときは待ってから取りに行く。</li>
-  <li>−6℃／−12℃は冬型の経験則。風向きや湿り気で外れることもある。</li>
+  <li>上空の気温：850hPa（高さ約1500m）の −3℃で山は雪、−6℃で平地でも雪、−12℃で大雪の目安。500hPa（約5500m）の −30℃以下で雪雲が発達しやすく、−36℃以下はかなり強い寒気。どれも冬型の経験則で、風向きや湿り気で外れることもある。500hPa は広域（GFS・2°・3時間ごと）から引くので粗い。</li>
   <li>スキー場の座標・標高は中腹付近の概略値。地図：Natural Earth（パブリックドメイン）を簡略化（作り方は tools/make-coast.js、県境は tools/make-borders.js）。湖（自然の湖・潟、15km²以上）は Overture Maps（© OpenStreetMap contributors ほか、ODbL）から tools/make-lakes.py で作成。</li>
 </ul>
 </details>
@@ -284,8 +287,8 @@ const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
 // fm＝地図の色（cold＝寒気、t2＝地上の気温、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'cold',cold:1,isob:1,hl:1,bd:1,wl:'sfc'};
-const CHK=['cold','isob','hl','bd'];
+let lay={fm:'cold',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc'};
+const CHK=['cold','u5','isob','hl','bd'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
 if(!['cold','t2','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
@@ -467,6 +470,7 @@ function frame(k){
   if(P){f.Pu=upsample(P,NX,NY,UP);let lo=Infinity,hi=-Infinity;for(const v of P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:isoLines(f.Pu,L,G.st)});f.hl=extrema(P)}
   if(T){f.Tu=upsample(T,NX,NY,UP);f.cold=coldLines(f.Tu,G.st)}
+  const T5=D.T5&&fill(D.T5[k],NX,NY);if(T5){f.T5=T5;f.T5u=upsample(T5,NX,NY,UP)} // 500hPa（広域＝GFS だけが持つ）
   const T2=D.T2&&fill(D.T2[k],NX,NY);if(T2&&T2.some(v=>v!=null)){f.T2u=upsample(T2,NX,NY,UP)} // 地上の気温（古いデータには無い）
   if(D.U8&&D.V8){f.U8=fill(D.U8[k],NX,NY);f.V8=fill(D.V8[k],NX,NY)} // 上空の風（格子の点に矢印を描く）
   if(D.U10&&D.V10){f.U10=fill(D.U10[k],NX,NY);f.V10=fill(D.V10[k],NX,NY)} // 地上の風
@@ -484,7 +488,7 @@ function frameAt(k,w){
   const a=frame(k),b=frame(k+1);
   const lu=(x,y)=>{if(!x||!y)return x||null;const o=new Float32Array(x.a.length);for(let i=0;i<o.length;i++)o[i]=x.a[i]+(y.a[i]-x.a[i])*w;return {a:o,nx:x.nx,ny:x.ny,f:x.f}};
   const lr=(x,y)=>{if(!x||!y)return x||null;return x.map((v,i)=>v+(y[i]-v)*w)};
-  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),U10:lr(a.U10,b.U10),V10:lr(a.V10,b.V10),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu),T2u:lu(a.T2u,b.T2u)};
+  const f={U8:lr(a.U8,b.U8),V8:lr(a.V8,b.V8),U10:lr(a.U10,b.U10),V10:lr(a.V10,b.V10),P:lr(a.P,b.P),T:lr(a.T,b.T),Tu:lu(a.Tu,b.Tu),Pu:lu(a.Pu,b.Pu),Ru:lu(a.Ru,b.Ru),Su:lu(a.Su,b.Su),SDu:lu(a.SDu,b.SDu),T2u:lu(a.T2u,b.T2u),T5:lr(a.T5,b.T5),T5u:lu(a.T5u,b.T5u)};
   if(f.Pu){let lo=Infinity,hi=-Infinity;for(const v of f.P){lo=Math.min(lo,v);hi=Math.max(hi,v)}
     f.isob=[];for(let L=Math.ceil(lo/G.pst)*G.pst;L<=hi;L+=G.pst)f.isob.push({L,lines:isoLines(f.Pu,L,G.st)});f.hl=extrema(f.P)}
   if(f.Tu)f.cold=coldLines(f.Tu,G.st);
@@ -600,7 +604,7 @@ function prepF(){
   fS1=D.S1?D.times.map((_,k)=>g(D.S1,k)):fS; // 合計は1時間量で足す（3時間の重なりを足すと3倍になる）
   if(hasSD())fD=D.times.map((_,k)=>{const r=D.SD[k];return r?Math.max(0,at(r.map(v=>v==null?0:v),F.lat,F.lon)):null});
 }
-function judge(v){return v==null?'':v<=-12?'大雪になりやすい目安':v<=-6?'山で雪の目安':'雪の目安（−6℃）に届かない'}
+function judge(v){return v==null?'':v<=-12?'大雪の目安':v<=-6?'平地でも雪の目安':v<=-3?'山は雪の目安':'山でも雨の目安'}
 function summary(){
   const nm=esc(F.n);
   $('fh').textContent=`${F.n} の推移`;
@@ -763,6 +767,12 @@ function draw(){
     if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,'#1238a8',3);stroke(f.cold[1].lines,cvt,'#7a1fa2',4)}
     if(lay.wl==='up'&&f.U8)arrows(f.U8,f.V8,30);else if(lay.wl==='sfc'&&f.U10)arrows(f.U10,f.V10,15);
     ctx.restore()}
+  // 3b) 500hPa（上空約5500m）の寒気。広域（GFS・2°）だけが持つ。上空の寒気は大きく広がるので粗い格子で足り、
+  //     全国・地方を見ているときもそのまま上に重ねる（つなぎ目の処理は要らない）
+  let U5=null;
+  if(lay.u5&&wd){use(wd);const q=where(wd),f=q&&frameAt(q[0],q[1]);
+    if(f&&f.T5u){f.u5=f.u5||[-30,-36].map(L=>({L,lines:contour(f.T5u,L)}));U5={f,cvt:g2px(G,UP)};
+      stroke(f.u5[0].lines,U5.cvt,'#0a8f86',2.6,[10,6]);stroke(f.u5[1].lines,U5.cvt,'#c2185b',3,[10,6])}}
   // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
   const label=(txt,x,y,color,size)=>{
@@ -790,6 +800,7 @@ function draw(){
     if(lay.fm==='t2'&&f.z0)tag(f.z0,cvt,'0℃','#0b3d6b',11,L.clip);
     if(lay.cold&&f.cold){tag(f.cold[0].lines,cvt,'−6℃','#1238a8',12,L.clip);tag(f.cold[1].lines,cvt,'−12℃','#7a1fa2',12,L.clip)}
     if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%G.lab===0)tag(lines,cvt,String(v),'#222',11,L.clip)}
+  if(U5){tag(U5.f.u5[0].lines,U5.cvt,'500hPa −30℃','#0a6b64',11,null);tag(U5.f.u5[1].lines,U5.cvt,'500hPa −36℃','#9c1249',11,null)}
   if(lay.fm==='sst'&&SST){const cvt=g2px(JPG(),SST.u.f);for(const {L:v,lines} of SST.iso)if(v%4===0)tag(lines,cvt,v+'℃','#0b3d6b',11,null)}
   // 選んだ色のデータが無いとき：黙って白い地図を出すと「0」と読めてしまうので、はっきり書く
   const miss=lay.fm==='sd'&&layers.length&&!anySD?'このデータでは積雪が出ない（モデルが積雪を出していない）'
@@ -823,13 +834,15 @@ function readout(){
   // 時刻は分まで（ちょうどの時刻＝予報の値、それ以外＝前後からの推定）。印は同じ幅で入れ替える
   // 1行目：年月日・曜日・時分（桁をそろえる）と印。2行目：上空の気温
   const d0=new Date(tkey.slice(0,10)+'T00:00:00');
-  $('now').innerHTML=`${d0.getFullYear()}/${pad(d0.getMonth()+1)}/${pad(d0.getDate())}(${DOW[d0.getDay()]}) <span class="tm">${tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)} ${lay.fm==='t2'?'地上 '+fmt(t2):'上空 '+fmt(v)}℃</span>`;
+  $('now').innerHTML=`${d0.getFullYear()}/${pad(d0.getMonth()+1)}/${pad(d0.getDate())}(${DOW[d0.getDay()]}) <span class="tm">${tkey.slice(11,13)}:${pad(tm)}</span><span class="bd${tm?' es':''}">${tm?'推定':'予報'}</span> <span class="v">${esc(F.n)} ${lay.fm==='t2'?'地上 '+fmt(t2):'上空1500m '+fmt(v)}℃</span>`;
   // 下の数値は、いま見ている色に合わせて要るものだけ（項目の数は色ごとに固定。再生中に増減して動かないように）
+  // 500hPa は広域（GFS）から読む。最後に読む（use で組を切り替えるため）
+  let g5=null;const wd=ds('as');if(wd.D&&wd.D.T5){use(wd);const q=where(wd),f=q&&frameAt(q[0],q[1]);if(f&&f.T5)g5=at(f.T5,F.lat,F.lon);use(d)}
   const r=fR.length?Math.max(0,mx(fR)||0):null,sn=fS.length?Math.max(0,mx(fS)||0):null,f1=x=>x.toFixed(1);
-  const J=v==null?'':v<=-12?'大雪の目安':v<=-6?'山は雪':'雪には暖かい';
-  const I={j:[J,''],t:['地上',t2==null?'–':fmt(t2)+'℃'],u:['上空',fmt(v)+'℃'],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
-    d:['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],w8:['風 上空',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],w10:['風 地上',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']};
-  const it={cold:['j','t','p','w8'],t2:['u','p','w10'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
+  const J=v==null?'':v<=-12?'大雪の目安':v<=-6?'平地も雪':v<=-3?'山は雪':'山も雨';
+  const I={j:[J,''],t:['地上',t2==null?'–':fmt(t2)+'℃'],u:['上空1500m',fmt(v)+'℃'],g:['上空5500m',g5==null?'–':fmt(g5)+'℃'],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
+    d:['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],w8:['風 1500m',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],w10:['風 地上',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']};
+  const it={cold:['j','t','g','p','w8'],t2:['u','p','w10'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
   $('nows').innerHTML=it.map(x=>{const [k,y]=I[x];return `<span>${esc(k)}${y?` <b>${esc(y)}</b>`:''}</span>`}).join('');
 }
 function stamp(){
