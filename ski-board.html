@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>スキー降雪・寒気ボード</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#5b6876,#93a1b0);--line:light-dark(#dde3ea,#2a3542);--snow:30 105 225;--acc:#e8251a;--rain:#c27a00}
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#5b6876,#93a1b0);--line:light-dark(#dde3ea,#2a3542);--snow:30 105 225;--acc:#e8251a;--rain:#c27a00;--rainc:194 122 0;--sdc:70 60 190} /* rainc・sdc＝表の塗り（降水の雨・積雪）。ski-board-eva.html はここを差し替える */
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
 main{max-width:1240px;margin:0 auto;padding:16px}
@@ -279,7 +279,7 @@ function render(){
 }
 
 // 表の切替ごとの中身。色は降雪・積雪＝青系、降水＝雨の色
-const SNOWC='var(--snow)',RAINC='194 122 0',SDC='70 60 190';
+const SNOWC='var(--snow)',RAINC='var(--rainc)',SDC='var(--sdc)';
 const dot=(v,lim)=>v==null?'–':v<lim?'·':r0(v);
 const MODES={
   // 2列目は「今の積雪」と「30日間に降った量」を並べる。降った量の合計は解けた分も引いていないので、
@@ -287,17 +287,17 @@ const MODES={
   snow:{title:'日別の降雪量（cm）と最高／最低気温',col2:'今の積雪<br><span class="pf">30日降雪</span>',
     v2:x=>`<span class="s">${x.sdNow==null?'–':r0(x.sdNow)+'<small>cm</small>'}</span><span class="t">${x.sum30==null?'30日分なし':'降 '+r0(x.sum30)+'cm'}</span>`,
     cell:d=>[dot(d.snow,.5),Math.min(1,d.snow/30),SNOWC],
-    leg:'<span class="sw" style="background:rgb(30 105 225/.15)"></span>少し <span class="sw" style="background:rgb(30 105 225/.5)"></span>10cm台 <span class="sw" style="background:rgb(30 105 225/1)"></span>30cm以上',
+    leg:'<span class="sw" style="background:rgb(var(--snow)/.15)"></span>少し <span class="sw" style="background:rgb(var(--snow)/.5)"></span>10cm台 <span class="sw" style="background:rgb(var(--snow)/1)"></span>30cm以上',
     leg2:'今の積雪＝今日の地面の雪の深さ（モデル）。降＝昨日までの30日間に降った量の合計（解けた・沈んだ分を引いていないので、積雪とは別物。比べる目安）'},
   pcp:{title:'日別の降水量（mm・雪も水に直した量）と最高／最低気温',col2:'直近30日<br>合計',
     v2:x=>x.pr30==null?'<span class="t">（30日分なし）</span>':`<span class="s">${r0(x.pr30)}</span><span class="t">mm</span>`,
     cell:d=>[dot(d.pr,.5),Math.min(1,d.pr/30),d.snow>0&&d.snow/0.7>=d.pr*.5?SNOWC:RAINC],
-    leg:'<span class="sw" style="background:rgb(194 122 0/.6)"></span>主に雨 <span class="sw" style="background:rgb(30 105 225/.6)"></span>主に雪（濃いほど多い・30mmで最も濃い）',
+    leg:'<span class="sw" style="background:rgb(var(--rainc)/.6)"></span>主に雨 <span class="sw" style="background:rgb(var(--snow)/.6)"></span>主に雪（濃いほど多い・30mmで最も濃い）',
     leg2:'降水＝雨と雪の合計を水の量で（水1mm≒雪0.7cm）。直近30日合計は昨日までの30日間'},
   sd:{title:'日別の積雪（cm・その日の最大）と最高／最低気温',col2:'今日の<br>積雪',
     v2:x=>x.sdNow==null?'–':`<span class="s">${r0(x.sdNow)}</span><span class="t">cm</span>`,
     cell:d=>[d.sd==null?'–':d.sd<1?'·':r0(d.sd),d.sd==null?0:Math.min(1,d.sd/150),SDC],
-    leg:'<span class="sw" style="background:rgb(70 60 190/.2)"></span>30cm <span class="sw" style="background:rgb(70 60 190/.5)"></span>75cm <span class="sw" style="background:rgb(70 60 190/1)"></span>150cm以上',
+    leg:'<span class="sw" style="background:rgb(var(--sdc)/.2)"></span>30cm <span class="sw" style="background:rgb(var(--sdc)/.5)"></span>75cm <span class="sw" style="background:rgb(var(--sdc)/1)"></span>150cm以上',
     leg2:'積雪＝モデルが計算した地面の雪の深さ（実測ではない）。山では少なめに出やすい'}
 };
 $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;try{localStorage.setItem(MKEY,mode)}catch(e){};if(ALL)render()});
@@ -325,8 +325,8 @@ function drawChart(){
   const X=i=>L+(W-L-R)*i/(n-1),Y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
   let s='';
   // 帯
-  s+=`<rect x="${L}" y="${Y(-6)}" width="${W-L-R}" height="${Y(-12)-Y(-6)}" fill="rgb(30 105 225/.10)"/>`;
-  s+=`<rect x="${L}" y="${Y(-12)}" width="${W-L-R}" height="${Y(lo)-Y(-12)}" fill="rgb(30 105 225/.22)"/>`;
+  s+=`<rect x="${L}" y="${Y(-6)}" width="${W-L-R}" height="${Y(-12)-Y(-6)}" fill="rgb(var(--snow)/.10)"/>`;
+  s+=`<rect x="${L}" y="${Y(-12)}" width="${W-L-R}" height="${Y(lo)-Y(-12)}" fill="rgb(var(--snow)/.22)"/>`;
   for(let v=Math.ceil(lo/6)*6;v<=hi;v+=6)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="var(--sub)">${v}</text>`;
   // 日付
   iw[0].hours.forEach((h,i)=>{if(h.t.endsWith('T00:00')){const d=new Date(h.t.slice(0,10)+'T00:00:00');s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/>`;if(W>500||d.getDate()%2===0)s+=`<text x="${X(i)+2}" y="${H-10}" font-size="11" fill="var(--sub)">${d.getMonth()+1}/${d.getDate()}</text>`}});
@@ -334,7 +334,7 @@ function drawChart(){
   const nowKey=`${today}T${pad(now.getHours())}:00`,ni=iw[0].hours.reduce((m,h,i)=>h.t<=nowKey?i:m,-1); // 3時間ごとのデータでも、今に一番近い直前の時刻に線を引く
   if(ni>=0)s+=`<line x1="${X(ni)}" x2="${X(ni)}" y1="${T}" y2="${H-B}" stroke="var(--acc)" stroke-width="2"/><text x="${X(ni)+4}" y="${T+12}" font-size="11" fill="var(--acc)">今</text>`;
   s+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${pts.map(p=>X(p.i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}"/>`;
-  s+=`<text x="${W-R}" y="${Y(-6)-4}" font-size="11" text-anchor="end" fill="rgb(30 105 225)">−6℃</text><text x="${W-R}" y="${Y(-12)-4}" font-size="11" text-anchor="end" fill="rgb(30 105 225)">−12℃</text>`;
+  s+=`<text x="${W-R}" y="${Y(-6)-4}" font-size="11" text-anchor="end" fill="rgb(var(--snow))">−6℃</text><text x="${W-R}" y="${Y(-12)-4}" font-size="11" text-anchor="end" fill="rgb(var(--snow))">−12℃</text>`;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   svg.innerHTML=s;
 }
