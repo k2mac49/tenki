@@ -7,34 +7,34 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#5b6876,#93a1b0);--line:light-dark(#dde3ea,#2a3542);--snow:30 105 225;--acc:#e8251a;--rain:#c27a00;--rainc:194 122 0;--sdc:70 60 190} /* rainc・sdc＝表の塗り（降水の雨・積雪）。ski-board-eva.html はここを差し替える */
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:calc(15px*var(--fs,1))/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
 main{max-width:1240px;margin:0 auto;padding:16px}
 h1{font-size:clamp(24px,4vw,36px);line-height:1.1;margin:8px 0 4px}
 h2{font-size:18px;margin:28px 0 8px}
-.sub{color:var(--sub);font-size:13px}
+.sub{color:var(--sub);font-size:calc(13px*var(--fs,1))} /* --fs＝文字の大きさの倍率（標準1／大1.25／特大1.5）。地図と共通の設定 */
 button,a.btn{font:inherit;padding:8px 16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .scroll{overflow-x:auto}
 #head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
 #find{font-size:clamp(16px,2.4vw,20px);font-weight:600;margin:12px 0}
 #find b{color:rgb(var(--snow))}
-table{border-collapse:collapse;font-size:13px}
+table{border-collapse:collapse;font-size:calc(13px*var(--fs,1))}
 #grid th,#grid td{border:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap}
 #grid th:first-child,#grid td:first-child{position:sticky;left:0;background:var(--card);text-align:left;z-index:1}
 #grid tbody tr{cursor:pointer}
 #grid tbody tr.sel td:first-child{color:rgb(var(--snow));font-weight:700}
 #grid .past{opacity:.55}
 #grid .today{outline:2px solid var(--ink);outline-offset:-2px}
-.s{font-size:15px;font-weight:700;display:block}
-.t{font-size:11px;display:block;opacity:.85}
+.s{font-size:calc(15px*var(--fs,1));font-weight:700;display:block}
+.t{font-size:calc(11px*var(--fs,1));display:block;opacity:.85}
 .star{color:var(--acc)}
 .rain{color:var(--rain);font-weight:700}
 .dow0{color:var(--acc)}.dow6{color:rgb(var(--snow))}
-#chart{width:100%;height:260px;display:block}
+#chart{width:100%;height:calc(260px + 40px*(var(--fs,1) - 1));display:block}
 #detail table{width:100%}
 #detail th,#detail td{border-bottom:1px solid var(--line);padding:6px;text-align:right}
 #detail th:first-child,#detail td:first-child{text-align:left}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--sub);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:calc(12px*var(--fs,1));color:var(--sub);margin-top:8px}
 .sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 #err{color:var(--acc);font-weight:600}
 details{margin-top:28px}
@@ -46,21 +46,21 @@ details{margin-top:28px}
 .seg button[aria-pressed=true]{background:rgb(var(--snow));color:#fff;font-weight:700}
 .hrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
 .hrow h2{margin-right:auto}
-#grid td .w{display:block;font-size:15px;line-height:1.1}
+#grid td .w{display:block;font-size:calc(15px*var(--fs,1));line-height:1.1}
 #grid td .w:empty{display:none}
 #detail .w{margin-right:4px}
-#grid td .pf{font-size:11px;color:var(--sub);display:block}
+#grid td .pf{font-size:calc(11px*var(--fs,1));color:var(--sub);display:block}
 #grid tr.fc td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 #pick{margin-top:16px}
 #pick summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
 #plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:8px}
-#plist h3{font-size:14px;margin:0 0 4px}
-#plist h4{font-size:12px;color:var(--sub);margin:8px 0 2px;font-weight:600}
+#plist h3{font-size:calc(14px*var(--fs,1));margin:0 0 4px}
+#plist h4{font-size:calc(12px*var(--fs,1));color:var(--sub);margin:8px 0 2px;font-weight:600}
 #plist label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
 #plist input{width:20px;height:20px;accent-color:rgb(var(--snow));flex:none}
 #plist .r{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
 #plist .r label:first-child{flex:1}
-#plist .pf{font-size:12px;color:var(--sub)}
+#plist .pf{font-size:calc(12px*var(--fs,1));color:var(--sub)}
 .pbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 #empty{padding:16px;color:var(--sub)}
 </style>
@@ -74,6 +74,7 @@ details{margin-top:28px}
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="btn" href="ski-board-eva.html">Eva表示</a><a class="btn" href="ski-board-rpg.html">RPG表示</a><!-- 別の見た目のページへ（tools/make-themes.js が作る。そのページでは自分のボタンが「通常表示」になる） -->
+    <span class="seg" id="fsz" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span>
     <a class="btn" href="map.html">地図で見る</a>
     <button id="reload">再取得</button>
   </div>
@@ -145,6 +146,10 @@ const r0=v=>v==null?'–':Math.round(v);
 let pick=loadPick(),F=null,ALL=null,src=null,at=null,sel=null,sdModel;
 // 表に出す量：snow＝降雪／pcp＝降水／sd＝積雪。端末に覚える
 const MKEY='tenki_board_mode';
+// 文字の大きさ。地図と同じ設定（tenki_fs）を使い、どちらで変えても両方そろう。既定は大（老眼でも読める大きさ）
+const FSK='tenki_fs';
+let FS=(()=>{try{const v=+localStorage.getItem(FSK);return [1,1.25,1.5].includes(v)?v:1.25}catch(e){return 1.25}})();
+function fsUI(){document.documentElement.style.setProperty('--fs',FS);for(const b of $('fsz').children)b.setAttribute('aria-pressed',+b.dataset.f===FS)}
 let mode=(()=>{try{const m=localStorage.getItem(MKEY);return ['snow','pcp','sd'].includes(m)?m:'snow'}catch(e){return 'snow'}})();
 // ALL：名前→元データ。サイトのファイルなら50か所、直接取ったなら☆と◎の分だけ
 const byName=n=>RESORTS.find(r=>r.n===n);
@@ -301,6 +306,8 @@ const MODES={
     leg:'<span class="sw" style="background:rgb(var(--sdc)/.2)"></span>30cm <span class="sw" style="background:rgb(var(--sdc)/.5)"></span>75cm <span class="sw" style="background:rgb(var(--sdc)/1)"></span>150cm以上',
     leg2:'積雪＝モデルが計算した地面の雪の深さ（実測ではない）。山では少なめに出やすい'}
 };
+$('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;FS=+b.dataset.f;try{localStorage.setItem(FSK,FS)}catch(_){};fsUI();drawChart()});
+fsUI();
 $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;try{localStorage.setItem(MKEY,mode)}catch(e){};if(ALL)render()});
 function detail(){
   const x=data.find(d=>d.s===sel)||fd;
@@ -315,7 +322,7 @@ function detail(){
 const svg=$('chart');
 function drawChart(){
   if(!data)return;
-  const W=svg.clientWidth,H=260,L=36,R=8,T=10,B=28;
+  const W=svg.clientWidth,H=svg.clientHeight||260,fz=Math.round(11*FS),L=Math.round(36*FS),R=8,T=10,B=Math.round(28*FS); // 目盛りの字も文字の大きさに合わせる
   if(!fd){svg.innerHTML='';return}
   const iw=[fd],n=iw[0].hours.length;
   if(n<2){svg.innerHTML='';return}
@@ -328,14 +335,15 @@ function drawChart(){
   // 帯
   s+=`<rect x="${L}" y="${Y(-6)}" width="${W-L-R}" height="${Y(-12)-Y(-6)}" fill="rgb(var(--snow)/.10)"/>`;
   s+=`<rect x="${L}" y="${Y(-12)}" width="${W-L-R}" height="${Y(lo)-Y(-12)}" fill="rgb(var(--snow)/.22)"/>`;
-  for(let v=Math.ceil(lo/6)*6;v<=hi;v+=6)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="var(--sub)">${v}</text>`;
+  for(let v=Math.ceil(lo/6)*6;v<=hi;v+=6)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(v)+4}" font-size="${fz}" text-anchor="end" fill="var(--sub)">${v}</text>`;
   // 日付
-  iw[0].hours.forEach((h,i)=>{if(h.t.endsWith('T00:00')){const d=new Date(h.t.slice(0,10)+'T00:00:00');s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/>`;if(W>500||d.getDate()%2===0)s+=`<text x="${X(i)+2}" y="${H-10}" font-size="11" fill="var(--sub)">${d.getMonth()+1}/${d.getDate()}</text>`}});
+  const dstep=Math.max(1,Math.ceil(fz*3.4/(X(24)-X(0)))); // 日付の字が重ならない間引き（文字を大きくすると1日の幅に収まらなくなる）
+  iw[0].hours.forEach((h,i)=>{if(h.t.endsWith('T00:00')){const d=new Date(h.t.slice(0,10)+'T00:00:00');s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/>`;if(d.getDate()%dstep===0)s+=`<text x="${X(i)+2}" y="${H-10}" font-size="${fz}" fill="var(--sub)">${d.getMonth()+1}/${d.getDate()}</text>`}});
   // 現在
   const nowKey=`${today}T${pad(now.getHours())}:00`,ni=iw[0].hours.reduce((m,h,i)=>h.t<=nowKey?i:m,-1); // 3時間ごとのデータでも、今に一番近い直前の時刻に線を引く
-  if(ni>=0)s+=`<line x1="${X(ni)}" x2="${X(ni)}" y1="${T}" y2="${H-B}" stroke="var(--acc)" stroke-width="2"/><text x="${X(ni)+4}" y="${T+12}" font-size="11" fill="var(--acc)">今</text>`;
+  if(ni>=0)s+=`<line x1="${X(ni)}" x2="${X(ni)}" y1="${T}" y2="${H-B}" stroke="var(--acc)" stroke-width="2"/><text x="${X(ni)+4}" y="${T+12}" font-size="${fz}" fill="var(--acc)">今</text>`;
   s+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" points="${pts.map(p=>X(p.i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ')}"/>`;
-  s+=`<text x="${W-R}" y="${Y(-6)-4}" font-size="11" text-anchor="end" fill="rgb(var(--snow))">−6℃</text><text x="${W-R}" y="${Y(-12)-4}" font-size="11" text-anchor="end" fill="rgb(var(--snow))">−12℃</text>`;
+  s+=`<text x="${W-R}" y="${Y(-6)-4}" font-size="${fz}" text-anchor="end" fill="rgb(var(--snow))">−6℃</text><text x="${W-R}" y="${Y(-12)-4}" font-size="${fz}" text-anchor="end" fill="rgb(var(--snow))">−12℃</text>`;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   svg.innerHTML=s;
 }

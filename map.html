@@ -317,7 +317,8 @@ const times=()=>{const d=fds();return d?d.D.times:[]};
 let lay={fm:'cold',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
 const CHK=['cold','u5','isob','hl','bd'];
 const FS=()=>[1,1.25,1.5].includes(lay.fs)?lay.fs:1.25;
-try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
+try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){}
+try{const v=+localStorage.getItem('tenki_fs');if(v)lay.fs=v}catch(e){} // 文字の大きさは降雪ボードと共通（どちらで変えても揃う） // fld＝切り替え前の「寒気の色」チェック
 if(!['cold','t2','pcp','sn','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
 if(!['sfc','up','off'].includes(lay.wl))lay.wl='sfc';
@@ -1035,7 +1036,7 @@ for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{c
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(tm?cur():cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
 for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();legUI();schedule()});
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
-$('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;lay.fs=+b.dataset.f;saveLay();legUI();schedule()});
+$('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;lay.fs=+b.dataset.f;saveLay();try{localStorage.setItem('tenki_fs',lay.fs)}catch(_){};legUI();schedule()});
 $('wl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wl=b.dataset.w;saveLay();legUI();schedule()});
 $('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();schedule()});
 fmUI();

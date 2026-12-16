@@ -79,7 +79,7 @@ const BOARD = `
 #grid th:first-child,#grid td:first-child{background:#000}
 #grid thead th{font-family:var(--mono);letter-spacing:.05em;color:var(--sub)}
 #grid .today{outline-color:#fff}
-#grid .s{font-family:var(--mono);font-size:16px}
+#grid .s{font-family:var(--mono);font-size:calc(16px*var(--fs,1))}
 #grid tbody tr.sel td:first-child{color:#fff;text-shadow:0 0 8px rgb(255 106 0/.8)}
 #grid tr.fc td:first-child{box-shadow:inset 3px 0 0 #ff2a2a}
 #chart{background:#000}
