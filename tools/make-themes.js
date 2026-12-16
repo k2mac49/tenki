@@ -32,6 +32,7 @@ h1{margin:6px 0 0;line-height:.9;color:#fff;font-family:var(--min);font-weight:9
 .ev-en{font:700 12px/1.3 var(--mono);letter-spacing:.28em;color:var(--sub);margin:4px 0 2px}
 #stamp{font-family:var(--mono);letter-spacing:.08em;color:var(--grn)}
 button,a.btn,select{border-radius:0!important;border-color:#ff6a00!important;background:#000!important;color:#ff9b1a!important;font-family:var(--min);font-weight:800;letter-spacing:.05em}
+option{background:#000;color:#ff9b1a;font-family:var(--min)}optgroup{background:#000;color:#c9772a}option:checked{background:#ff6a00;color:#000} /* 開いた選択肢の一覧も黒地に */
 button:hover,a.btn:hover{background:#2a1200!important}
 .seg,.chips{border-radius:0;border-color:#ff6a00}
 .seg button[aria-pressed=true],.chips button[aria-pressed=true]{background:#ff6a00!important;color:#000!important;box-shadow:0 0 12px rgb(255 106 0/.6)}
@@ -127,6 +128,10 @@ button:hover::before,a.btn:hover::before,button:focus-visible::before,a.btn:focu
 button:focus-visible,a.btn:focus-visible{outline:1px solid var(--cy);outline-offset:3px}
 button:active,a.btn:active{transform:translateY(1px)}
 .chk input{accent-color:#6088f4}
+/* 開いた選択肢の一覧。select の白い字がそのまま一覧に移り、白地に白で読めなかった */
+option{background:#000040;color:#f0f0f4;text-shadow:none}
+optgroup{background:#000020;color:#38c8e8;font-weight:700}
+option:checked{background:#2a3cd8;color:#f0e442}
 a{color:var(--cy)}
 button,a.btn{white-space:nowrap;justify-content:center;text-align:center}
 .seg,.chips{gap:12px}
@@ -162,19 +167,21 @@ const R_BOARD = `
 #plist .r{border-color:#44466c}
 .dow6{color:var(--cy)}`;
 
-// RPG 版の効果音（Web Audio で鳴らす。音のファイルは持たない）。
-// カーソル＝指をのせたとき・キーボードで移ったときの短い「ピッ」、決定＝押したときの「ピロッ」。
-// ブラウザは一度どこかを押すまで音を出させないので、最初に押したときから鳴る。右上の「♪」で消せる（端末に覚える）
-const RPG_JS = `<script>
+// 効果音（Web Audio で鳴らす。音のファイルは持たない。どれもここで作った音で、元の作品の音ではない）。
+// カーソル＝指をのせたとき・キーボードで移ったとき、決定＝押したとき。
+// ブラウザは一度どこかを押すまで音を出させないので、最初に押したときから鳴る。右上の「♪」で消せる（見た目ごとに端末に覚える）
+// snd は音の決め方：blip(高さHz, 始まり秒, 長さ秒, 音量, 波形) を並べる。first は最初に音が出せるようになったとき1回だけ
+const SFX = (key, snd) => `<script>
 (()=>{
-  const K='tenki_rpg_sound';let on=localStorage.getItem(K)!=='0',ac=null,last=null,kb=false;
+  const K='${key}';let on=localStorage.getItem(K)!=='0',ac=null,last=null,kb=false,booted=false;
   const wake=()=>{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=new A()}if(ac.state==='suspended')ac.resume()};
-  // f＝音の高さ、t＝始まり（秒後）、d＝長さ。矩形波を短く切り、終わりだけ素早く絞る（プツッと鳴らないように）
-  const blip=(f,t,d,v=.06)=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type='square';o.frequency.value=f;
+  // 波を短く切り、終わりだけ素早く絞る（プツッと鳴らないように）。f2 を付けると高さを滑らせる
+  const blip=(f,t,d,v=.06,w='square',f2)=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type=w;o.frequency.setValueAtTime(f,s);
+    if(f2)o.frequency.exponentialRampToValueAtTime(f2,s+d);
     g.gain.setValueAtTime(v,s);g.gain.setValueAtTime(v,s+d*.7);g.gain.linearRampToValueAtTime(0,s+d);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d+.01)};
   const ok=()=>on&&ac&&ac.state==='running';
-  const cursor=()=>{if(ok())blip(1760,0,.035,.045)};
-  const decide=()=>{if(ok()){blip(1046,0,.045);blip(1568,.05,.07)}};
+  const cursor=()=>{if(ok()){${snd.cursor}}};
+  const decide=()=>{if(!ok())return;if(!booted){booted=true;${snd.first || ''}}${snd.decide}};
   const pick=e=>e.target.closest&&e.target.closest('button,a.btn,select,summary,label');
   document.addEventListener('pointerdown',wake,true);document.addEventListener('keydown',e=>{kb=true;wake()},true);
   document.addEventListener('pointermove',()=>{kb=false},{passive:true});
@@ -190,6 +197,13 @@ const RPG_JS = `<script>
 })();
 </script>
 `;
+// RPG：矩形波の短い「ピッ」と、2音上がる「ピロッ」
+const RPG_JS = SFX('tenki_rpg_sound', { cursor: "blip(1760,0,.035,.045)", decide: "blip(1046,0,.045);blip(1568,.05,.07)" });
+// Eva：計器の電子音。カーソル＝高く細い正弦波の「チッ」、決定＝同じ高さの2連「ピピッ」、
+// 最初の1回だけ低い音から上がる起動音（端末に電源が入る感じ）
+const EVA_JS = SFX('tenki_eva_sound', { cursor: "blip(2600,0,.022,.05,'sine')",
+  decide: "blip(1480,0,.05,.07,'sine');blip(1480,.075,.05,.07,'sine')",
+  first: "blip(110,0,.35,.05,'sawtooth',880);blip(880,.36,.12,.04,'sine')" });
 
 // 置き換えは「必ず1か所」を確かめる。元のページの書き方が変わって外れたら、黙って古い見た目のまま出さずに止める。
 // all=true は「1か所以上」をすべて置き換える（リンクなど）
@@ -209,8 +223,8 @@ const head = (tag, big, mid, en) => `<div class="ev-tag">${tag}</div><h1><span c
 // 見た目ごとに：<html data-theme>・題・見出し・CSS。切り替えボタンは「自分の見た目」を「通常表示」に替え、ページ間のリンクは同じ見た目へ向ける
 const THEMES = {
   eva: { label: 'Eva表示',
-    map: { title: '寒気監視 ― 上空の寒気と気圧配置', h1: head('COLD AIR ADVECTION MONITOR　／　SYS-07', '寒気', '監視', 'ATMOSPHERIC PRESSURE PATTERN / UPPER-AIR TEMPERATURE'), css: COMMON + MAP },
-    board: { title: '降雪予報 ― スキー降雪・寒気ボード', h1: head('SNOWFALL FORECAST BOARD　／　SYS-08', '降雪', '予報', 'SKI RESORT SNOWFALL / 850hPa COLD AIR'), css: COMMON + BOARD } },
+    map: { title: '寒気監視 ― 上空の寒気と気圧配置', h1: head('COLD AIR ADVECTION MONITOR　／　SYS-07', '寒気', '監視', 'ATMOSPHERIC PRESSURE PATTERN / UPPER-AIR TEMPERATURE'), css: COMMON + MAP, js: EVA_JS },
+    board: { title: '降雪予報 ― スキー降雪・寒気ボード', h1: head('SNOWFALL FORECAST BOARD　／　SYS-08', '降雪', '予報', 'SKI RESORT SNOWFALL / 850hPa COLD AIR'), css: COMMON + BOARD, js: EVA_JS } },
   rpg: { label: 'RPG表示',
     map: { title: '上空の寒気と気圧配置', h1: '<h1>上空の寒気と気圧配置</h1><div class="rp-sub">WEATHER MAP</div>', css: R_COMMON + R_MAP, js: RPG_JS },
     board: { title: 'スキー降雪・寒気ボード', h1: '<h1>スキー降雪・寒気ボード</h1><div class="rp-sub">SNOW REPORT</div>', css: R_COMMON + R_BOARD, js: RPG_JS } },
