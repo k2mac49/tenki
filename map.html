@@ -100,7 +100,7 @@ details{margin-top:28px}
     <div class="sub" id="stamp">取得中…</div>
   </div>
   <div class="hb">
-    <a class="btn" href="map-eva.html" id="theme">Eva表示</a><!-- 別の見た目のページへ（Eva 版ではここが「通常表示」になる） -->
+    <a class="btn" href="map-eva.html">Eva表示</a><a class="btn" href="map-rpg.html">RPG表示</a><!-- 別の見た目のページへ（tools/make-themes.js が作る。そのページでは自分のボタンが「通常表示」になる） -->
     <a class="btn" href="ski-board.html">降雪ボードへ</a>
     <button id="reload">再取得</button>
   </div>
@@ -655,8 +655,13 @@ let saveT=0;const saveView=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{lo
 const cv=$('map'),ctx=cv.getContext('2d');
 // 地図の配色。map-eva.html（tools/make-eva.js が作る別の見た目）は <html data-theme="eva"> で、黒地・橙の線に切り替える。
 // 計算や描く中身は同じで、色と字体だけを変える（ページを2つ持つと直し忘れが出るので、元は1つにしておく）
-const EVA=document.documentElement.dataset.theme==='eva';
-const TH=EVA?{sea:'#000',land:'#170b00',shade:'rgb(0 0 0/.25)',coast:'rgb(255 150 30/.95)',fa:.5,grid:'rgb(255 106 0/.22)',
+const THEME=document.documentElement.dataset.theme||'',EVA=THEME==='eva';
+// RPG のメニュー窓風（map-rpg.html）：濃紺の海・青黒い陸・白い線と字（黒の縁取り）
+const TH_RPG={sea:'#000030',land:'#141a48',shade:'rgb(0 0 40/.3)',coast:'rgb(236 238 242/.9)',fa:.55,grid:'rgb(124 244 255/.12)',
+    iso:'rgb(240 240 244/.95)',iso2:'rgb(240 240 244/.45)',lab:'#f0f0f4',halo:'rgb(0 0 0/.9)',hi:'#7cf4ff',lo:'#e83838',
+    arrow:'#f0e442',ahalo:'rgb(0 0 0/.85)',c6:'#38c8e8',c12:'#c48cff',u30:'#5ce46c',u36:'#ff6a8a',dot:'#000040',dotl:'#eceef2',me:'#f0e442',
+    font:'"Hiragino Sans","Noto Sans JP",sans-serif',fw:700};
+const TH=THEME==='rpg'?TH_RPG:EVA?{sea:'#000',land:'#170b00',shade:'rgb(0 0 0/.25)',coast:'rgb(255 150 30/.95)',fa:.5,grid:'rgb(255 106 0/.22)',
     iso:'rgb(255 205 70/.95)',iso2:'rgb(255 205 70/.45)',lab:'#ffcf4a',halo:'rgb(0 0 0/.9)',hi:'#4dff6a',lo:'#ff2a2a',
     arrow:'#9dff7a',ahalo:'rgb(0 0 0/.85)',c6:'#35b8ff',c12:'#d46bff',u30:'#2bffd0',u36:'#ff3d8b',dot:'#000',dotl:'#ff9b1a',me:'#ff2a2a',
     font:'"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif',fw:900}
@@ -765,8 +770,8 @@ function draw(){
     const line=(arr,w,c,dash)=>{ctx.lineWidth=w;ctx.strokeStyle=c;ctx.setLineDash(dash);ctx.beginPath();
       for(const r of arr)for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();ctx.setLineDash([])};
     const z=V.span>12;
-    line(BORDERS.pref,z?0.6:1,EVA?'rgb(255 150 30/.4)':'rgb(60 60 60/.55)',[4,3]);
-    line(BORDERS.reg,z?1.4:2.2,EVA?'rgb(255 150 30/.7)':'rgb(60 60 60/.75)',[]);
+    line(BORDERS.pref,z?0.6:1,EVA?'rgb(255 150 30/.4)':THEME?'rgb(236 238 242/.35)':'rgb(60 60 60/.55)',[4,3]);
+    line(BORDERS.reg,z?1.4:2.2,EVA?'rgb(255 150 30/.7)':THEME?'rgb(236 238 242/.6)':'rgb(60 60 60/.75)',[]);
   }
   // 3) 等圧線と寒気の線
   const stroke=(lines,cvt,color,w,dash)=>{
@@ -815,7 +820,7 @@ function draw(){
     if(lay.fm==='t2'&&f.z0)tag(f.z0,cvt,'0℃','#0b3d6b',11,L.clip);
     if(lay.cold&&f.cold){tag(f.cold[0].lines,cvt,'−6℃',TH.c6,12,L.clip);tag(f.cold[1].lines,cvt,'−12℃',TH.c12,12,L.clip)}
     if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%G.lab===0)tag(lines,cvt,String(v),TH.lab,11,L.clip)}
-  if(U5){tag(U5.f.u5[0].lines,U5.cvt,'500hPa −30℃',EVA?TH.u30:'#0a6b64',11,null);tag(U5.f.u5[1].lines,U5.cvt,'500hPa −36℃',EVA?TH.u36:'#9c1249',11,null)}
+  if(U5){tag(U5.f.u5[0].lines,U5.cvt,'500hPa −30℃',THEME?TH.u30:'#0a6b64',11,null);tag(U5.f.u5[1].lines,U5.cvt,'500hPa −36℃',THEME?TH.u36:'#9c1249',11,null)}
   if(lay.fm==='sst'&&SST){const cvt=g2px(JPG(),SST.u.f);for(const {L:v,lines} of SST.iso)if(v%4===0)tag(lines,cvt,v+'℃','#0b3d6b',11,null)}
   // 選んだ色のデータが無いとき：黙って白い地図を出すと「0」と読めてしまうので、はっきり書く
   const miss=lay.fm==='sd'&&layers.length&&!anySD?'このデータでは積雪が出ない（モデルが積雪を出していない）'
@@ -833,11 +838,11 @@ function spots(boxes,label){
   const list=RESORTS.filter(s=>{if(s.loc&&V.span>LOCSPAN&&s!==F)return false;const x=X(s.lon),y=Y(s.lat);return x>-m&&x<W+m&&y>-m&&y<H+m}).sort((a,b)=>rank(a)-rank(b));
   shown=list;
   for(const s of [...list].reverse()){const x=X(s.lon),y=Y(s.lat),me=s===F,r=me?6:s.loc?3.2:4;  // 注目と主要が上に来るよう、逆順に描く
-    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=TH.dot;ctx.fill();ctx.lineWidth=me?3:s.loc?1.2:1.5;ctx.strokeStyle=me?TH.me:s.loc?(EVA?'#a35a10':'#444'):TH.dotl;ctx.stroke()}
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=TH.dot;ctx.fill();ctx.lineWidth=me?3:s.loc?1.2:1.5;ctx.strokeStyle=me?TH.me:s.loc?(THEME?'#989aa8':'#444'):TH.dotl;ctx.stroke()}
   for(const s of list)boxes.push([X(s.lon)-5,Y(s.lat)-5,X(s.lon)+5,Y(s.lat)+5]);
   for(const s of list){if(V.span>10&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:s.loc?11:12;
     ctx.font=`${TH.fw} ${sz}px ${TH.font}`;const w=ctx.measureText(s.n).width;
-    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?TH.me:s.loc?(EVA?'#c98a3a':'#333'):TH.lab,sz))break}
+    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?TH.me:s.loc?(THEME?'#b8bac8':'#333'):TH.lab,sz))break}
 }
 function readout(){
   const d=fds();

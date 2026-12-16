@@ -1,0 +1,199 @@
+// map.html と ski-board.html から、見た目だけを替えた別のページを作る。
+//   -eva … アニメの監視モニター風（黒地・橙の線・明朝の太字）      map-eva.html / ski-board-eva.html
+//   -rpg … 昔の家庭用RPGのメニュー窓風（青い窓・白い縁・影付きの白文字） map-rpg.html / ski-board-rpg.html
+// 中身（計算・データ・操作）は元のページと同じものを使う。地図の絵の配色は map.html の TH（<html data-theme>）で切り替える。
+// ページを手で何枚も持つと片方だけ直し忘れるので、公開のたびにここで作り直す（リポジトリには入れない）。
+// 使い方：node tools/make-themes.js 出力先フォルダ（元のページはリポジトリの一番上から読む）
+const fs = require('fs'), path = require('path');
+const dest = process.argv[2] || '.';
+const ROOT = path.join(__dirname, '..');
+
+// ===== Eva 風 =====
+// 2ページで共通の見た目
+const COMMON = `
+:root{color-scheme:dark;--bg:#000;--card:#050505;--ink:#ffb54a;--sub:#c9772a;--line:#6a3200;--snow:255 106 0;--acc:#ff2a2a;--grn:#4dff6a;
+  --mono:"DIN Condensed","Bahnschrift","Arial Narrow","Roboto Condensed",ui-monospace,monospace;--min:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+body{background:#000;font-family:var(--min);font-weight:600;
+  /* 六角形の格子をうっすら敷く */
+  background-image:radial-gradient(circle at 50% 0,rgb(255 106 0/.10),transparent 60%),
+    repeating-linear-gradient(60deg,rgb(255 106 0/.05) 0 1px,transparent 1px 28px),
+    repeating-linear-gradient(-60deg,rgb(255 106 0/.05) 0 1px,transparent 1px 28px),
+    repeating-linear-gradient(0deg,rgb(255 106 0/.05) 0 1px,transparent 1px 24.25px)}
+/* 走査線（画面全体。操作の邪魔をしないよう pointer-events:none） */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(0deg,rgb(0 0 0/.22) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+#head{border-bottom:0;padding-bottom:14px;position:relative}
+#head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;
+  background:repeating-linear-gradient(-45deg,#ff6a00 0 10px,#000 10px 20px)}
+.ev-tag{font:700 11px/1 var(--mono);letter-spacing:.35em;color:#000;background:#ff6a00;display:inline-block;padding:4px 8px;margin-top:6px}
+h1{margin:6px 0 0;line-height:.9;color:#fff;font-family:var(--min);font-weight:900;letter-spacing:-.04em;transform:scaleX(.86);transform-origin:left}
+.ev-big{font-size:clamp(52px,9vw,96px);text-shadow:0 0 18px rgb(255 106 0/.55)}
+.ev-mid{font-size:clamp(28px,4.5vw,48px);margin-left:.15em;color:#ff6a00}
+.ev-en{font:700 12px/1.3 var(--mono);letter-spacing:.28em;color:var(--sub);margin:4px 0 2px}
+#stamp{font-family:var(--mono);letter-spacing:.08em;color:var(--grn)}
+button,a.btn,select{border-radius:0!important;border-color:#ff6a00!important;background:#000!important;color:#ff9b1a!important;font-family:var(--min);font-weight:800;letter-spacing:.05em}
+button:hover,a.btn:hover{background:#2a1200!important}
+.seg,.chips{border-radius:0;border-color:#ff6a00}
+.seg button[aria-pressed=true],.chips button[aria-pressed=true]{background:#ff6a00!important;color:#000!important;box-shadow:0 0 12px rgb(255 106 0/.6)}
+.segl,.sl{font-family:var(--mono);letter-spacing:.2em;color:var(--sub)}
+.card{border-radius:0;border:1px solid #ff6a00;background:#000;box-shadow:0 0 0 3px #000,0 0 0 4px rgb(255 106 0/.35),0 0 24px rgb(255 106 0/.18)}
+#find{border:2px solid #ff2a2a;color:#ffd0c0;padding:8px 12px 8px 92px;position:relative;font-family:var(--min);font-weight:800;
+  background:repeating-linear-gradient(-45deg,rgb(255 42 42/.10) 0 8px,transparent 8px 16px)}
+#find:empty{display:none}
+#find::before{content:"警告";position:absolute;left:0;top:0;bottom:0;width:78px;display:flex;align-items:center;justify-content:center;
+  background:#ff2a2a;color:#000;font-weight:900;font-size:22px;letter-spacing:.1em}
+#find b{color:#fff}
+.legend,.num,#days,details,.sub{color:var(--sub)}
+h2{font-family:var(--min);font-weight:900;color:#fff;border-left:6px solid #ff6a00;padding-left:8px;letter-spacing:.04em}
+a{color:#ff9b1a}
+.seg button{white-space:nowrap;letter-spacing:0;padding-left:11px;padding-right:11px}
+@media(max-width:600px){.ev-tag{letter-spacing:.12em;font-size:10px}.ev-en{letter-spacing:.12em;font-size:10px}.seg button{padding-left:8px;padding-right:8px}
+  #find{padding-left:64px}#find::before{width:52px;font-size:16px}}`;
+
+// 地図だけ
+const MAP = `
+#wrap::before,#wrap::after{content:"";position:absolute;width:26px;height:26px;z-index:2;pointer-events:none;border:3px solid #ff6a00}
+#wrap::before{left:6px;bottom:6px;border-right:0;border-top:0}
+#wrap::after{right:6px;bottom:6px;border-left:0;border-top:0}
+#zoom button{background:#000!important;color:#ff9b1a!important}
+#now{font-family:var(--mono);color:var(--grn);letter-spacing:.04em;text-shadow:0 0 8px rgb(77 255 106/.5)}
+#now .tm{font-size:1.5em;color:#fff}
+#now .v{color:#ff9b1a;font-family:var(--min);font-weight:900;text-shadow:none}
+#now .bd{border-radius:0;border-color:var(--grn);color:var(--grn)}
+#now .bd.es{color:#ff2a2a;border:1px solid #ff2a2a;animation:ev-blink 1s steps(2) infinite}
+@keyframes ev-blink{50%{opacity:.25}}
+#nows{font-family:var(--mono);color:var(--sub);letter-spacing:.03em}
+#nows b{color:var(--grn)}
+.strip{border-radius:0;border-color:#ff6a00;background:#000}
+.strip i.sel{outline-color:#fff}
+.bar{border-radius:0}
+#card{border-radius:0;border-color:#ff6a00;background:#000;color:var(--ink)}
+.chk input{accent-color:#ff6a00}`;
+
+// 降雪ボードだけ。表の塗りは 降雪＝橙（--snow）、雨＝水色、積雪＝緑 に替える（黒地で区別できるよう）
+const BOARD = `
+:root{--rainc:0 190 255;--sdc:77 255 106;--rain:#35c8ff}
+#find::before{content:"予報"}
+#grid th,#grid td{border-color:#4a2400}
+#grid th:first-child,#grid td:first-child{background:#000}
+#grid thead th{font-family:var(--mono);letter-spacing:.05em;color:var(--sub)}
+#grid .today{outline-color:#fff}
+#grid .s{font-family:var(--mono);font-size:16px}
+#grid tbody tr.sel td:first-child{color:#fff;text-shadow:0 0 8px rgb(255 106 0/.8)}
+#grid tr.fc td:first-child{box-shadow:inset 3px 0 0 #ff2a2a}
+#chart{background:#000}
+#chart polyline{stroke:var(--grn);filter:drop-shadow(0 0 3px rgb(77 255 106/.7))}
+#detail th,#detail td{border-color:#4a2400}
+#detail td{font-family:var(--mono)}
+#plist .r{border-color:#4a2400}
+#plist input{accent-color:#ff6a00}
+.sw{border-radius:0}
+.dow6{color:#35c8ff}
+`;
+
+// ===== RPG のメニュー窓風 =====
+// 窓は「四隅から色を寄せた青のグラデーション＋白い縁＋内側の濃紺の線」。字は白に黒の影（2px）。
+// 見出しの水色・数値の黄色はゲームのメニューの決まった色づかいに寄せる。外部のフォントは読まない（外部依存なし）
+const WIN = `background:radial-gradient(ellipse 95% 95% at 0% 0%,#0000b0 0%,transparent 74%),radial-gradient(ellipse 95% 95% at 100% 0%,#000080 0%,transparent 74%),
+    radial-gradient(ellipse 95% 95% at 0% 100%,#000050 0%,transparent 74%),radial-gradient(ellipse 95% 95% at 100% 100%,#000020 0%,transparent 74%),linear-gradient(135deg,#0000b0,#000020)!important;
+  border:2px solid #eceef2!important;border-radius:6px!important;
+  box-shadow:inset 0 0 0 1px #989aa8,inset 0 0 0 2px #44466c,inset 0 0 0 3px #181a48,0 0 0 1px #7e808a,0 0 0 2px #101016,0 3px 10px rgb(0 0 0/.75)!important`;
+const R_COMMON = `
+:root{color-scheme:dark;--bg:#000;--card:#000040;--ink:#f0f0f4;--sub:#38c8e8;--line:#44466c;--snow:96 136 244;--acc:#e83838;--yel:#f0e442;--cy:#7cf4ff}
+body{background:#000;color:#f0f0f4;text-shadow:2px 2px 0 #000}
+.card,#find,#card{${WIN}}
+#find{padding:10px 16px;color:#f0f0f4}
+#find b{color:var(--yel)}
+h1{color:#f0f0f4;letter-spacing:.04em}
+.rp-sub{font-size:12px;letter-spacing:.3em;color:var(--sub);margin-top:2px}
+h2{color:var(--sub);letter-spacing:.06em}
+.sub,.segl,.sl,.legend,.num,#days,details{color:var(--sub)}
+#stamp{color:#f0f0f4;font-variant-numeric:tabular-nums}
+button,a.btn,select{${WIN};color:#f0f0f4!important;text-shadow:2px 2px 0 #000;position:relative}
+.seg,.chips{border:0;gap:6px;overflow:visible}
+.seg{display:inline-flex}
+.seg button+button{border-left:2px solid #eceef2!important}
+/* 選んでいるもの・指をのせたもの：左に ▶（メニューの指カーソルの代わり）と黄色い字 */
+.seg button[aria-pressed=true],.chips button[aria-pressed=true]{color:var(--yel)!important;font-weight:700;
+  background:linear-gradient(135deg,#2a3cd8,#000060)!important}
+.seg button[aria-pressed=true]::before,.chips button[aria-pressed=true]::before,button:hover::before,a.btn:hover::before{content:"▶";position:absolute;left:4px;font-size:10px;color:#f0f0f4}
+button:focus-visible,a.btn:focus-visible{outline:1px solid var(--cy);outline-offset:3px}
+button:active,a.btn:active{transform:translateY(1px)}
+.chk input{accent-color:#6088f4}
+a{color:var(--cy)}
+/* ▶ の置き場を左にいつも空けておく（選んだときだけ空けると、ボタンの幅が変わって並びが動く） */
+button,a.btn{padding-left:20px!important;white-space:nowrap}
+.seg button[aria-pressed=true]::before,.chips button[aria-pressed=true]::before,button:hover::before,a.btn:hover::before{left:6px}
+#zoom button{padding:0!important}#zoom button::before{content:none!important}
+.seg{flex-wrap:wrap}
+@media(max-width:600px){.seg button{padding:6px 8px 6px 16px!important}.seg button::before{left:4px!important}.seg{gap:4px}}`;
+const R_MAP = `
+#wrap{padding:6px!important}
+#map{border-radius:3px}
+#zoom{right:14px;top:14px}
+#zoom button{width:44px}
+#now{color:#f0f0f4}
+#now .v{color:var(--yel)}
+#now .bd{border-color:#eceef2;border-radius:4px;color:#f0f0f4}
+#now .bd.es{color:var(--sub);border-color:var(--sub)}
+#nows{color:var(--sub)}
+#nows b{color:#f0f0f4}
+.strip{border:2px solid #eceef2;border-radius:4px;background:#000030}
+.strip i.sel{outline-color:var(--yel)}
+#card table th{color:var(--sub)}
+#slider,#ctl input{accent-color:#6088f4}`;
+const R_BOARD = `
+:root{--rainc:240 228 66;--sdc:92 236 176;--rain:#f0e442}
+#grid th,#grid td{border-color:#44466c}
+#grid th:first-child,#grid td:first-child{background:#000040}
+#grid thead th{color:var(--sub)}
+#grid .today{outline-color:var(--yel)}
+#grid tbody tr.sel td:first-child{color:var(--yel)}
+#grid tr.fc td:first-child{box-shadow:inset 3px 0 0 #e83838}
+#chart polyline{stroke:#f0f0f4}
+#detail th{color:var(--sub)}
+#detail th,#detail td{border-color:#44466c}
+#plist .r{border-color:#44466c}
+.dow6{color:var(--cy)}`;
+
+// 置き換えは「必ず1か所」を確かめる。元のページの書き方が変わって外れたら、黙って古い見た目のまま出さずに止める。
+// all=true は「1か所以上」をすべて置き換える（リンクなど）
+function build(src, out, reps, css) {
+  let s = fs.readFileSync(path.join(ROOT, src), 'utf8');
+  for (const [a, b, all] of reps) {
+    const n = s.split(a).length - 1;
+    if (all ? n < 1 : n !== 1) throw new Error(`make-themes（${src}→${out}）：「${a.slice(0, 40)}」が ${n} か所`);
+    s = s.split(a).join(b);
+  }
+  fs.writeFileSync(path.join(dest, out), s.replace('</style>\n</head>', `</style>\n<style>\n/* ---- ここから ${out} だけ ---- */${css}\n</style>\n</head>`));
+  console.log(`${out} を作った`);
+}
+const head = (tag, big, mid, en) => `<div class="ev-tag">${tag}</div><h1><span class="ev-big">${big}</span><span class="ev-mid">${mid}</span></h1><div class="ev-en">${en}</div>`;
+
+// 見た目ごとに：<html data-theme>・題・見出し・CSS。切り替えボタンは「自分の見た目」を「通常表示」に替え、ページ間のリンクは同じ見た目へ向ける
+const THEMES = {
+  eva: { label: 'Eva表示',
+    map: { title: '寒気監視 ― 上空の寒気と気圧配置', h1: head('COLD AIR ADVECTION MONITOR　／　SYS-07', '寒気', '監視', 'ATMOSPHERIC PRESSURE PATTERN / UPPER-AIR TEMPERATURE'), css: COMMON + MAP },
+    board: { title: '降雪予報 ― スキー降雪・寒気ボード', h1: head('SNOWFALL FORECAST BOARD　／　SYS-08', '降雪', '予報', 'SKI RESORT SNOWFALL / 850hPa COLD AIR'), css: COMMON + BOARD } },
+  rpg: { label: 'RPG表示',
+    map: { title: '上空の寒気と気圧配置', h1: '<h1>上空の寒気と気圧配置</h1><div class="rp-sub">WEATHER MAP</div>', css: R_COMMON + R_MAP },
+    board: { title: 'スキー降雪・寒気ボード', h1: '<h1>スキー降雪・寒気ボード</h1><div class="rp-sub">SNOW REPORT</div>', css: R_COMMON + R_BOARD } },
+};
+// 見た目の切り替えボタン（元のページに並んでいるもの）。そのページでは「通常表示」を先頭にし、残りの見た目を続ける
+const sw = (base, k) => Object.entries(THEMES).filter(([j]) => !k || j !== k).map(([j, t]) => `<a class="btn" href="${base}-${j}.html">${t.label}</a>`).join('');
+for (const [k, t] of Object.entries(THEMES)) {
+  build('map.html', `map-${k}.html`, [
+    ['<html lang="ja">', `<html lang="ja" data-theme="${k}">`],
+    ['<title>上空の寒気と気圧配置</title>', `<title>${t.map.title}</title>`],
+    ['<h1>上空の寒気と気圧配置</h1>', t.map.h1],
+    [sw('map'), '<a class="btn" href="map.html">通常表示</a>' + sw('map', k)],
+    ['href="ski-board.html"', `href="ski-board-${k}.html"`, true],
+  ], t.map.css);
+  build('ski-board.html', `ski-board-${k}.html`, [
+    ['<html lang="ja">', `<html lang="ja" data-theme="${k}">`],
+    ['<title>スキー降雪・寒気ボード</title>', `<title>${t.board.title}</title>`],
+    ['<h1>スキー降雪・寒気ボード</h1>', t.board.h1],
+    [sw('ski-board'), '<a class="btn" href="ski-board.html">通常表示</a>' + sw('ski-board', k)],
+    ['<a class="btn" href="map.html">地図で見る</a>', `<a class="btn" href="map-${k}.html">地図で見る</a>`],
+  ], t.board.css);
+}
