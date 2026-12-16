@@ -89,6 +89,24 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub);margin-top:12px}
 .ln{display:inline-block;width:28px;height:0;vertical-align:middle;margin-right:6px;border-top-style:solid}
 details{margin-top:28px}
+/* スマホ：地図が最初の画面に入るよう、上の操作を詰める。地域・色・上のボタンは折り返さず横に流す
+   （折り返すと行数が増えて地図が下へ押し出されるため） */
+@media(max-width:600px){
+  h1{font-size:22px;margin:4px 0 2px}
+  #head{gap:6px}
+  #head .hb{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}
+  #head .hb .btn,#head .hb button{min-height:36px;padding:4px 12px;font-size:13px;flex:none}
+  #find{font-size:14px;margin:6px 0}
+  #tools{gap:6px;margin-bottom:8px;flex-wrap:nowrap}
+  #tools .row{width:100%} /* 行の幅を画面に合わせる（合わせないと中身の幅まで広がり、横に流れず画面からはみ出した） */
+  #tools .row{flex-wrap:wrap}
+  #tools .chips,#tools .seg{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+  #tools .row>.chips,#tools .row>.seg{flex:1 1 0}
+  #focus{flex:1 1 calc(100% - 5em)} /* ゲレンデの選択で1行を使い、色は次の行へ */
+  #tools .chips button,#tools .seg button{flex:none;min-height:38px;padding-top:4px;padding-bottom:4px}
+  #head .hb::-webkit-scrollbar,#tools .chips::-webkit-scrollbar,#tools .seg::-webkit-scrollbar{display:none}
+  #focus{min-height:38px}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -111,7 +129,7 @@ details{margin-top:28px}
   <div class="row"><span class="segl">地域</span><span id="reg" class="chips" role="group" aria-label="地域"></span></div>
   <div class="row">
     <span class="segl">ゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select>
-    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="t2">気温</button><button data-m="pcp">降水</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
+    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="cold">寒気</button><button data-m="t2">気温</button><button data-m="pcp">降水</button><button data-m="sn">降雪</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
   </div>
 </div>
 
@@ -150,9 +168,12 @@ details{margin-top:28px}
     <div data-leg="cold"><div class="sl">上空の気温 ℃（850hPa・高さ約1500m）</div>
     <div id="cbar" class="bar"></div>
     <div id="cnum" class="num"></div></div>
-    <div data-leg="t2"><div class="sl">地上の気温 ℃（白線は0℃）</div>
+    <div data-leg="t2"><div class="sl">地上の気温 ℃（白の破線は0℃）</div>
     <div id="t2bar" class="bar"></div>
     <div id="t2num" class="num"></div></div>
+    <div data-leg="sn"><div class="sl">降雪 cm/3h（雨は塗らない）</div>
+    <div id="snbar" class="bar"></div>
+    <div id="snnum" class="num"></div></div>
     <div data-leg="pcp"><div class="sl">雪 cm/3h</div>
     <div id="sbar" class="bar"></div>
     <div id="snum" class="num"></div>
@@ -173,7 +194,7 @@ details{margin-top:28px}
       <span data-on="u5"><span class="ln" style="border-top-width:3px;border-color:#c2185b;border-top-style:dashed"></span>500hPa −36℃：かなり強い寒気（大雪・雷）</span>
       <span data-on="isob"><span class="ln" style="border-top-width:1px;border-color:#333"></span>等圧線（地上）4hPaごとに数字、太線は20hPaごと、破線は2hPa</span>
       <span id="legw"></span>
-      <span data-on="bd"><span class="ln" style="border-top-width:2px;border-color:#555"></span>地方　<span class="ln" style="border-top-width:1px;border-color:#777;border-top-style:dashed"></span>県境</span>
+      <span data-on="bd"><span class="ln" style="border-top-width:2px;border-color:rgb(150 95 40);border-top-style:dashed"></span>地方（一点鎖線）　<span class="ln" style="border-top-width:1px;border-color:rgb(150 95 40/.7);border-top-style:dashed"></span>県境</span>
       <span>● 主要　・ ローカル（寄ると）　<span style="color:#e8251a">◯</span> 注目</span>
     </div>
   </div>
@@ -287,11 +308,11 @@ let F=byName(pick.focus);
 const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
-// fm＝地図の色（cold＝寒気、t2＝地上の気温、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
+// fm＝地図の色（cold＝寒気、t2＝地上の気温、sn＝降雪だけ、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
 let lay={fm:'cold',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc'};
 const CHK=['cold','u5','isob','hl','bd'];
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
-if(!['cold','t2','pcp','sd','sst','off'].includes(lay.fm))lay.fm='cold';
+if(!['cold','t2','pcp','sn','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
 if(!['sfc','up','off'].includes(lay.wl))lay.wl='sfc';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
@@ -645,7 +666,22 @@ function refreshFocus(){prepF();buildStrip();summary();schedule()}
 // ---------- 見ている範囲（拡大縮小） ----------
 // 中心の経度・緯度と、横幅に入る経度の幅（span）で持つ。asp＝縦横比（地方ボタンで決まり、拡大縮小では変えない）
 const JP=REGIONS.jp,MINSPAN=1.2,MAXSPAN=WIDE.e-WIDE.w;
-function regView(k){const r=k==='as'?WIDE:REGIONS[k],lat=(r.s+r.n)/2;return {lon:(r.w+r.e)/2,lat,span:r.e-r.w,asp:(r.n-r.s)/((r.e-r.w)*Math.cos(lat*Math.PI/180))}}
+// 地図の枠の縦横比（高さ÷幅）。地域では変えない（以前は地域ごとの形に合わせていたので、押すたびに地図の高さが変わり、
+// スマホでは下にあるものが上下に跳ねていた）。画面の高さの約7割に収め、縦長すぎ・横長すぎにはしない。
+// 画面の高さは読み込み時の値で持つ（スマホはスクロールでアドレスバーが出入りして innerHeight が変わり、そのたびに地図の高さが変わってしまうため）。
+// 横幅が変わったとき（回転など）だけ取り直す
+// スマホ（幅600px以下）は、地図が最初の画面の下端にちょうど収まる高さにする（上の操作の高さを測って決める）。
+// 測るのは見出しの要約が入ってから1回だけ（入る前は高さが違う）。それまでは見込みの330pxで決める
+let VH0=innerHeight,VW0=innerWidth,TOP0=null;
+addEventListener('resize',()=>{if(innerWidth!==VW0){VW0=innerWidth;VH0=innerHeight;TOP0=null}});
+function FA(){const w=document.getElementById('map').clientWidth||Math.min(innerWidth,760);
+  if(innerWidth<=600){
+    if(TOP0==null&&document.getElementById('find').textContent)TOP0=document.getElementById('wrap').getBoundingClientRect().top+scrollY;
+    return Math.max(.8,Math.min(1.2,(VH0-(TOP0??330)-10)/w))}
+  return Math.max(.6,Math.min(1.2,VH0*.68/w))}
+// 地域の範囲が枠にちょうど収まる見え方（横で決まるか縦で決まるかの大きいほう）
+function regView(k){const r=k==='as'?WIDE:REGIONS[k],lat=(r.s+r.n)/2,c=Math.cos(lat*Math.PI/180);
+  return {lon:(r.w+r.e)/2,lat,span:Math.max(r.e-r.w,(r.n-r.s)/(FA()*c)),asp:FA()}}
 let V=null;
 try{const v=JSON.parse(localStorage.getItem(VIEWK)||'null');if(v&&[v.lon,v.lat,v.span,v.asp].every(Number.isFinite))V=v}catch(e){}
 if(!V){let r=null;try{r=localStorage.getItem(OLDREGK)}catch(e){}V=regView(REGIONS[r]?r:F.ar)} // 前の版の「地域」の保存を引き継ぐ
@@ -659,20 +695,20 @@ const THEME=document.documentElement.dataset.theme||'',EVA=THEME==='eva';
 // RPG のメニュー窓風（map-rpg.html）：濃紺の海・青黒い陸・白い線と字（黒の縁取り）
 const TH_RPG={sea:'#000030',land:'#141a48',shade:'rgb(0 0 40/.3)',coast:'rgb(236 238 242/.9)',fa:.55,grid:'rgb(124 244 255/.12)',
     iso:'rgb(240 240 244/.95)',iso2:'rgb(240 240 244/.45)',lab:'#f0f0f4',halo:'rgb(0 0 0/.9)',hi:'#7cf4ff',lo:'#e83838',
-    arrow:'#f0e442',ahalo:'rgb(0 0 0/.85)',c6:'#38c8e8',c12:'#c48cff',u30:'#5ce46c',u36:'#ff6a8a',dot:'#000040',dotl:'#eceef2',me:'#f0e442',
+    arrow:'#f0e442',ahalo:'rgb(0 0 0/.85)',c6:'#38c8e8',c12:'#c48cff',u30:'#5ce46c',u36:'#ff6a8a',dot:'#000040',dotl:'#eceef2',me:'#f0e442',bdr:'rgb(124 244 255/.5)',bdp:'rgb(124 244 255/.35)',
     font:'"Hiragino Sans","Noto Sans JP",sans-serif',fw:700};
 const TH=THEME==='rpg'?TH_RPG:EVA?{sea:'#000',land:'#170b00',shade:'rgb(0 0 0/.25)',coast:'rgb(255 150 30/.95)',fa:.5,grid:'rgb(255 106 0/.22)',
     iso:'rgb(255 205 70/.95)',iso2:'rgb(255 205 70/.45)',lab:'#ffcf4a',halo:'rgb(0 0 0/.9)',hi:'#4dff6a',lo:'#ff2a2a',
-    arrow:'#9dff7a',ahalo:'rgb(0 0 0/.85)',c6:'#35b8ff',c12:'#d46bff',u30:'#2bffd0',u36:'#ff3d8b',dot:'#000',dotl:'#ff9b1a',me:'#ff2a2a',
+    arrow:'#9dff7a',ahalo:'rgb(0 0 0/.85)',c6:'#35b8ff',c12:'#d46bff',u30:'#2bffd0',u36:'#ff3d8b',dot:'#000',dotl:'#ff9b1a',me:'#ff2a2a',bdr:'rgb(255 60 40/.6)',bdp:'rgb(255 60 40/.4)',
     font:'"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif',fw:900}
   :{sea:'#dfe9f3',land:'#f4f1ea',shade:'rgb(0 0 0/.10)',coast:'rgb(20 20 20/.8)',fa:1,grid:null,
     iso:'rgb(25 25 25/.9)',iso2:'rgb(30 30 30/.5)',lab:'#222',halo:'rgb(255 255 255/.85)',hi:'#1e4fd0',lo:'#d42318',
-    arrow:'#1f2630',ahalo:'rgb(255 255 255/.8)',c6:'#1238a8',c12:'#7a1fa2',u30:'#0a8f86',u36:'#c2185b',dot:'#fff',dotl:'#111',me:'#e8251a',
+    arrow:'#1f2630',ahalo:'rgb(255 255 255/.8)',c6:'#1238a8',c12:'#7a1fa2',u30:'#0a8f86',u36:'#c2185b',dot:'#fff',dotl:'#111',me:'#e8251a',bdr:'rgb(150 95 40/.75)',bdp:'rgb(150 95 40/.55)',
     font:'"Hiragino Sans","Noto Sans JP",sans-serif',fw:700};
 let W=0,H=0,K=1,COS=1;
 const X=lon=>W/2+(lon-V.lon)*K*COS,Y=lat=>H/2-(lat-V.lat)*K;
 const LON=x=>V.lon+(x-W/2)/(K*COS),LAT=y=>V.lat-(y-H/2)/K;
-function measure(){COS=Math.cos(V.lat*Math.PI/180);W=cv.clientWidth;H=Math.round(W*V.asp);K=W/(V.span*COS)}
+function measure(){COS=Math.cos(V.lat*Math.PI/180);W=cv.clientWidth;H=Math.round(W*FA());K=W/(V.span*COS)}
 // 拡大の中心（画面上の点）が指の下から動かないように、倍率を変えたあと中心を合わせ直す
 function zoomAt(px,py,f){
   const lon0=LON(px),lat0=LAT(py);
@@ -748,6 +784,7 @@ function draw(){
     use(L.d);ctx.save();clipTo(L.clip);const f=L.f;
     if(lay.fm==='cold'&&f&&f.Tu){paint(f.Tu,G,i=>col(f.Tu.a[i]));coast('shade')} // 寒気の色の上では陸を少し暗くするだけ
     else if(lay.fm==='t2'&&f&&f.T2u){paint(f.T2u,G,i=>t2col(f.T2u.a[i]));coast('shade')}
+    else if(lay.fm==='sn'&&f&&f.Su){coast('land',true);paint(f.Su,G,i=>pcol(0,f.Su.a[i]));coast('line')} // 降雪だけ（雨は塗らない）
     else if(lay.fm==='pcp'&&f&&f.Ru){coast('land',true);paint(f.Ru,G,i=>pcol(f.Ru.a[i],f.Su.a[i]));coast('line')} // 降水は地図に透かして重ねる
     else if(lay.fm==='sd'&&f&&f.SDu){anySD=true;coast('land',true);ctx.save();ctx.clip('evenodd');paint(f.SDu,G,i=>dcol(f.SDu.a[i]));ctx.restore();coast('line')} // 陸の形で切り抜く
     else if(lay.fm==='sst'&&SST){
@@ -770,8 +807,8 @@ function draw(){
     const line=(arr,w,c,dash)=>{ctx.lineWidth=w;ctx.strokeStyle=c;ctx.setLineDash(dash);ctx.beginPath();
       for(const r of arr)for(let i=0;i<r.length;i+=2){const x=X(r[i]),y=Y(r[i+1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.stroke();ctx.setLineDash([])};
     const z=V.span>12;
-    line(BORDERS.pref,z?0.6:1,EVA?'rgb(255 150 30/.4)':THEME?'rgb(236 238 242/.35)':'rgb(60 60 60/.55)',[4,3]);
-    line(BORDERS.reg,z?1.4:2.2,EVA?'rgb(255 150 30/.7)':THEME?'rgb(236 238 242/.6)':'rgb(60 60 60/.75)',[]);
+    line(BORDERS.pref,z?0.6:1,TH.bdp,[4,3]);
+    line(BORDERS.reg,z?1.4:2.2,TH.bdr,[6,3,1.5,3]); // 一点鎖線（地図の境界の決まった描き方。実線の等圧線・海岸線と見分ける）
   }
   // 3) 等圧線と寒気の線
   const stroke=(lines,cvt,color,w,dash)=>{
@@ -783,7 +820,7 @@ function draw(){
     // 2hPaごと。4hPaの倍数でない線は天気図の補助線と同じく細い破線にし、全国より引いたときは省く（4hPaごと＝天気図と同じ）
     // 太さは tenki.jp の実況天気図に寄せる：4hPaごとの実線は約1.5px、20hPaごとは約3px（どちらも濃い色）。2hPaの補助線は細い破線
     if(lay.isob&&f.isob)for(const {L:v,lines} of f.isob)if(v%4&&V.span>30)continue;else v%4?stroke(lines,cvt,TH.iso2,0.9,[5,4]):stroke(lines,cvt,TH.iso,v%20===0?3:1.5);
-    if(lay.fm==='t2'&&f.T2u){f.z0=f.z0||contour(f.T2u,0);stroke(f.z0,cvt,'rgb(255 255 255/.9)',1.6)} // 地上0℃の線
+    if(lay.fm==='t2'&&f.T2u){f.z0=f.z0||contour(f.T2u,0);stroke(f.z0,cvt,'rgb(0 0 0/.55)',3.6);stroke(f.z0,cvt,'#fff',1.8,[7,4])} // 地上0℃の線。黒の縁取りに白の破線（実線の等圧線・境界線と見分ける）
     if(lay.cold&&f.cold){stroke(f.cold[0].lines,cvt,TH.c6,3);stroke(f.cold[1].lines,cvt,TH.c12,4)}
     if(lay.wl==='up'&&f.U8)arrows(f.U8,f.V8,30);else if(lay.wl==='sfc'&&f.U10)arrows(f.U10,f.V10,15);
     ctx.restore()}
@@ -862,7 +899,7 @@ function readout(){
   const J=v==null?'':v<=-12?'大雪の目安':v<=-6?'平地も雪':v<=-3?'山は雪':'山も雨';
   const I={j:[J,''],t:['地上',t2==null?'–':fmt(t2)+'℃'],u:['上空1500m',fmt(v)+'℃'],g:['上空5500m',g5==null?'–':fmt(g5)+'℃'],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
     d:['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],w8:['風 1500m',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],w10:['風 地上',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']};
-  const it={cold:['j','t','g','p','w8'],t2:['u','p','w10'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
+  const it={cold:['j','t','g','p','w8'],sn:['s','d','w10'],t2:['u','p','w10'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
   $('nows').innerHTML=it.map(x=>{const [k,y]=I[x];return `<span>${esc(k)}${y?` <b>${esc(y)}</b>`:''}</span>`}).join('');
 }
 function stamp(){
@@ -951,7 +988,7 @@ $('zout').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.6));
     $(bar).style.background=`linear-gradient(90deg,${st.map(([,c],i)=>`${css(c)} ${(i/n*100).toFixed(1)}%`).join(',')})`;
     $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/n*100}%">${v}</span>`).join('');
   };
-  pbar(SNOW,'sbar','snum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');pbar(STT,'tbar','tnum');
+  pbar(SNOW,'sbar','snum');pbar(SNOW,'snbar','snnum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');pbar(STT,'tbar','tnum');
   { const lo=-20,hi=30,st=[];for(let v=lo;v<=hi;v+=1)st.push(`${css(t2col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
     $('t2bar').style.background=`linear-gradient(90deg,${st.join(',')})`;
     $('t2num').innerHTML=[-20,-10,-5,0,5,10,20,30].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('') }
