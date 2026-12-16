@@ -107,6 +107,10 @@ details{margin-top:28px}
   #head .hb::-webkit-scrollbar,#tools .chips::-webkit-scrollbar,#tools .seg::-webkit-scrollbar{display:none}
   #focus{min-height:38px}
 }
+/* 文字の大きさの設定（--fs）を、地図の横の読み上げ・目盛り・説明にもかける */
+#nows,.sl,.legend,.chk label{font-size:calc(13px*var(--fs,1))}
+.num,#days{font-size:calc(11px*var(--fs,1))}
+.num{height:calc(16px*var(--fs,1))}#days{height:calc(18px*var(--fs,1))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -156,6 +160,7 @@ details{margin-top:28px}
     <div id="days"></div>
 
     <div class="chk">
+      <span class="wl"><span class="segl">文字</span><span id="fsz" class="seg" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span></span>
       <span class="wl"><span class="segl">風の矢印</span><span id="wl" class="seg" role="group" aria-label="風の矢印"><button data-w="sfc">地上</button><button data-w="up">上空</button><button data-w="off">なし</button></span></span>
       <label><input type="checkbox" id="L_cold" checked>850hPa −6／−12℃</label>
       <label><input type="checkbox" id="L_u5" checked>500hPa −30／−36℃</label>
@@ -309,8 +314,9 @@ const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
 // fm＝地図の色（cold＝寒気、t2＝地上の気温、sn＝降雪だけ、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'cold',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc'};
+let lay={fm:'cold',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
 const CHK=['cold','u5','isob','hl','bd'];
+const FS=()=>[1,1.25,1.5].includes(lay.fs)?lay.fs:1.25;
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){} // fld＝切り替え前の「寒気の色」チェック
 if(!['cold','t2','pcp','sn','sd','sst','off'].includes(lay.fm))lay.fm='cold';
 if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
@@ -833,6 +839,7 @@ function draw(){
   // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
   const label=(txt,x,y,color,size)=>{
+    size=Math.round(size*FS()); // 文字の大きさの設定（標準・大・特大）を、地図の字すべてにかける
     ctx.font=`${TH.fw} ${size}px ${TH.font}`;const w=ctx.measureText(txt).width+6,h=size+4;
     const b=[x-w/2,y-h/2,x+w/2,y+h/2];
     if(x<w/2||x>W-w/2||y<h/2||y>H-h/2)return false;
@@ -878,8 +885,8 @@ function spots(boxes,label){
     ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=TH.dot;ctx.fill();ctx.lineWidth=me?3:s.loc?1.2:1.5;ctx.strokeStyle=me?TH.me:s.loc?(THEME?'#989aa8':'#444'):TH.dotl;ctx.stroke()}
   for(const s of list)boxes.push([X(s.lon)-5,Y(s.lat)-5,X(s.lon)+5,Y(s.lat)+5]);
   for(const s of list){if(V.span>10&&s!==F)continue;const x=X(s.lon),y=Y(s.lat),me=s===F,sz=me?13:s.loc?11:12;
-    ctx.font=`${TH.fw} ${sz}px ${TH.font}`;const w=ctx.measureText(s.n).width;
-    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-14],[0,14]])if(label(s.n,x+dx,y+dy,me?TH.me:s.loc?(THEME?'#b8bac8':'#333'):TH.lab,sz))break}
+    ctx.font=`${TH.fw} ${Math.round(sz*FS())}px ${TH.font}`;const w=ctx.measureText(s.n).width,dv=14*FS(); // label() が大きくするので、幅もその大きさで測る
+    for(const [dx,dy] of [[w/2+10,0],[-w/2-10,0],[0,-dv],[0,dv]])if(label(s.n,x+dx,y+dy,me?TH.me:s.loc?(THEME?'#b8bac8':'#333'):TH.lab,sz))break}
 }
 function readout(){
   const d=fds();
@@ -999,6 +1006,8 @@ function legUI(){
   for(const e of document.querySelectorAll('[data-on]'))e.hidden=!lay[e.dataset.on]; // 消している線の説明は出さない
   $('legw').hidden=lay.wl==='off';$('legw').textContent=lay.wl==='up'?'➜ 上空1500mの風（30m/sで矢印いっぱい）':'➜ 地上の風（15m/sで矢印いっぱい）';
   for(const b of $('wl').children)b.setAttribute('aria-pressed',b.dataset.w===lay.wl);
+  for(const b of $('fsz').children)b.setAttribute('aria-pressed',+b.dataset.f===FS());
+  document.documentElement.style.setProperty('--fs',FS());
 }
 
 // ---------- 操作：時刻・表示の切替 ----------
@@ -1026,6 +1035,7 @@ for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{c
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(tm?cur():cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
 for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();legUI();schedule()});
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
+$('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;lay.fs=+b.dataset.f;saveLay();legUI();schedule()});
 $('wl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wl=b.dataset.w;saveLay();legUI();schedule()});
 $('fm').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(!b)return;lay.fm=b.dataset.m;saveLay();fmUI();schedule()});
 fmUI();
