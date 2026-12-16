@@ -94,6 +94,8 @@ const BOARD = `
 // ===== RPG のメニュー窓風 =====
 // 窓は「四隅から色を寄せた青のグラデーション＋白い縁＋内側の濃紺の線」。字は白に黒の影（2px）。
 // 見出しの水色・数値の黄色はゲームのメニューの決まった色づかいに寄せる。外部のフォントは読まない（外部依存なし）
+// 指カーソルの絵（ここで描いたもの。白い手袋が右を指す）
+const HAND = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 18"><g fill="#fff" stroke="#6a6c7a" stroke-width="1.2"><rect x="1" y="4" width="13" height="12" rx="3.5"/><rect x="11" y="4.5" width="18" height="5" rx="2.5"/><rect x="6" y="1" width="8" height="4.5" rx="2.2"/><path d="M12 10h5a2 2 0 0 1 0 3h-5M12 13h4a2 2 0 0 1 0 3h-4"/></g><rect x="0" y="6" width="3" height="8" fill="#c8cad6"/></svg>')}")`;
 const WIN = `background:radial-gradient(ellipse 95% 95% at 0% 0%,#0000b0 0%,transparent 74%),radial-gradient(ellipse 95% 95% at 100% 0%,#000080 0%,transparent 74%),
     radial-gradient(ellipse 95% 95% at 0% 100%,#000050 0%,transparent 74%),radial-gradient(ellipse 95% 95% at 100% 100%,#000020 0%,transparent 74%),linear-gradient(135deg,#0000b0,#000020)!important;
   border:2px solid #eceef2!important;border-radius:6px!important;
@@ -113,20 +115,24 @@ button,a.btn,select{${WIN};color:#f0f0f4!important;text-shadow:2px 2px 0 #000;po
 .seg,.chips{border:0;gap:6px;overflow:visible}
 .seg{display:inline-flex}
 .seg button+button{border-left:2px solid #eceef2!important}
-/* 選んでいるもの・指をのせたもの：左に ▶（メニューの指カーソルの代わり）と黄色い字 */
+/* 選んでいるもの：黄色い字と明るい窓。指をのせたもの（キーボードで選んだもの）：ボタンの左の外に白い手袋の指カーソル。
+   カーソルは枠の外に出すので、ボタンの中の字の位置は動かない（中に置くと字が右へずれ、記号のボタンでは ◀ と重なった） */
 .seg button[aria-pressed=true],.chips button[aria-pressed=true]{color:var(--yel)!important;font-weight:700;
   background:linear-gradient(135deg,#2a3cd8,#000060)!important}
-.seg button[aria-pressed=true]::before,.chips button[aria-pressed=true]::before,button:hover::before,a.btn:hover::before{content:"▶";position:absolute;left:4px;font-size:10px;color:#f0f0f4}
+button,a.btn,select{overflow:visible}
+button:hover::before,a.btn:hover::before,button:focus-visible::before,a.btn:focus-visible::before{content:"";position:absolute;left:-21px;top:50%;
+  width:24px;height:15px;margin-top:-7px;z-index:6;pointer-events:none;background:${HAND} no-repeat center/contain;filter:drop-shadow(2px 2px 0 #000);
+  animation:rp-poke .5s steps(2) infinite}
+@keyframes rp-poke{50%{transform:translateX(-3px)}}
 button:focus-visible,a.btn:focus-visible{outline:1px solid var(--cy);outline-offset:3px}
 button:active,a.btn:active{transform:translateY(1px)}
 .chk input{accent-color:#6088f4}
 a{color:var(--cy)}
-/* ▶ の置き場を左にいつも空けておく（選んだときだけ空けると、ボタンの幅が変わって並びが動く） */
-button,a.btn{padding-left:20px!important;white-space:nowrap}
-.seg button[aria-pressed=true]::before,.chips button[aria-pressed=true]::before,button:hover::before,a.btn:hover::before{left:6px}
-#zoom button{padding:0!important}#zoom button::before{content:none!important}
+button,a.btn{white-space:nowrap;justify-content:center;text-align:center}
+.seg,.chips{gap:12px}
 .seg{flex-wrap:wrap}
-@media(max-width:600px){.seg button{padding:6px 8px 6px 16px!important}.seg button::before{left:4px!important}.seg{gap:4px}}`;
+#snd[aria-pressed=false]{color:#72748c!important}
+@media(max-width:600px){.seg button{padding:6px 10px!important}.seg{gap:6px}}`;
 const R_MAP = `
 #wrap{padding:6px!important}
 #map{border-radius:3px}
@@ -156,15 +162,45 @@ const R_BOARD = `
 #plist .r{border-color:#44466c}
 .dow6{color:var(--cy)}`;
 
+// RPG 版の効果音（Web Audio で鳴らす。音のファイルは持たない）。
+// カーソル＝指をのせたとき・キーボードで移ったときの短い「ピッ」、決定＝押したときの「ピロッ」。
+// ブラウザは一度どこかを押すまで音を出させないので、最初に押したときから鳴る。右上の「♪」で消せる（端末に覚える）
+const RPG_JS = `<script>
+(()=>{
+  const K='tenki_rpg_sound';let on=localStorage.getItem(K)!=='0',ac=null,last=null,kb=false;
+  const wake=()=>{if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=new A()}if(ac.state==='suspended')ac.resume()};
+  // f＝音の高さ、t＝始まり（秒後）、d＝長さ。矩形波を短く切り、終わりだけ素早く絞る（プツッと鳴らないように）
+  const blip=(f,t,d,v=.06)=>{const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type='square';o.frequency.value=f;
+    g.gain.setValueAtTime(v,s);g.gain.setValueAtTime(v,s+d*.7);g.gain.linearRampToValueAtTime(0,s+d);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d+.01)};
+  const ok=()=>on&&ac&&ac.state==='running';
+  const cursor=()=>{if(ok())blip(1760,0,.035,.045)};
+  const decide=()=>{if(ok()){blip(1046,0,.045);blip(1568,.05,.07)}};
+  const pick=e=>e.target.closest&&e.target.closest('button,a.btn,select,summary,label');
+  document.addEventListener('pointerdown',wake,true);document.addEventListener('keydown',e=>{kb=true;wake()},true);
+  document.addEventListener('pointermove',()=>{kb=false},{passive:true});
+  document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const b=pick(e);if(b&&b!==last)cursor();last=b},true);
+  document.addEventListener('focusin',e=>{if(kb&&pick(e))cursor()},true);
+  document.addEventListener('click',e=>{const b=pick(e);if(b&&b.id!=='snd')decide()},true);
+  // 音の入り切り。再取得の前に置く
+  const r=document.getElementById('reload');if(!r)return;
+  const b=document.createElement('button');b.id='snd';b.title='効果音';
+  const ui=()=>{b.textContent=on?'♪ 音あり':'♪ 音なし';b.setAttribute('aria-pressed',on)};ui();
+  b.addEventListener('click',()=>{on=!on;localStorage.setItem(K,on?'1':'0');ui();wake();setTimeout(decide,30)});
+  r.before(b);
+})();
+</script>
+`;
+
 // 置き換えは「必ず1か所」を確かめる。元のページの書き方が変わって外れたら、黙って古い見た目のまま出さずに止める。
 // all=true は「1か所以上」をすべて置き換える（リンクなど）
-function build(src, out, reps, css) {
+function build(src, out, reps, css, js = '') {
   let s = fs.readFileSync(path.join(ROOT, src), 'utf8');
   for (const [a, b, all] of reps) {
     const n = s.split(a).length - 1;
     if (all ? n < 1 : n !== 1) throw new Error(`make-themes（${src}→${out}）：「${a.slice(0, 40)}」が ${n} か所`);
     s = s.split(a).join(b);
   }
+  if (js) s = s.replace('</body>', js + '</body>');
   fs.writeFileSync(path.join(dest, out), s.replace('</style>\n</head>', `</style>\n<style>\n/* ---- ここから ${out} だけ ---- */${css}\n</style>\n</head>`));
   console.log(`${out} を作った`);
 }
@@ -176,8 +212,8 @@ const THEMES = {
     map: { title: '寒気監視 ― 上空の寒気と気圧配置', h1: head('COLD AIR ADVECTION MONITOR　／　SYS-07', '寒気', '監視', 'ATMOSPHERIC PRESSURE PATTERN / UPPER-AIR TEMPERATURE'), css: COMMON + MAP },
     board: { title: '降雪予報 ― スキー降雪・寒気ボード', h1: head('SNOWFALL FORECAST BOARD　／　SYS-08', '降雪', '予報', 'SKI RESORT SNOWFALL / 850hPa COLD AIR'), css: COMMON + BOARD } },
   rpg: { label: 'RPG表示',
-    map: { title: '上空の寒気と気圧配置', h1: '<h1>上空の寒気と気圧配置</h1><div class="rp-sub">WEATHER MAP</div>', css: R_COMMON + R_MAP },
-    board: { title: 'スキー降雪・寒気ボード', h1: '<h1>スキー降雪・寒気ボード</h1><div class="rp-sub">SNOW REPORT</div>', css: R_COMMON + R_BOARD } },
+    map: { title: '上空の寒気と気圧配置', h1: '<h1>上空の寒気と気圧配置</h1><div class="rp-sub">WEATHER MAP</div>', css: R_COMMON + R_MAP, js: RPG_JS },
+    board: { title: 'スキー降雪・寒気ボード', h1: '<h1>スキー降雪・寒気ボード</h1><div class="rp-sub">SNOW REPORT</div>', css: R_COMMON + R_BOARD, js: RPG_JS } },
 };
 // 見た目の切り替えボタン（元のページに並んでいるもの）。そのページでは「通常表示」を先頭にし、残りの見た目を続ける
 const sw = (base, k) => Object.entries(THEMES).filter(([j]) => !k || j !== k).map(([j, t]) => `<a class="btn" href="${base}-${j}.html">${t.label}</a>`).join('');
@@ -188,12 +224,12 @@ for (const [k, t] of Object.entries(THEMES)) {
     ['<h1>上空の寒気と気圧配置</h1>', t.map.h1],
     [sw('map'), '<a class="btn" href="map.html">通常表示</a>' + sw('map', k)],
     ['href="ski-board.html"', `href="ski-board-${k}.html"`, true],
-  ], t.map.css);
+  ], t.map.css, t.map.js);
   build('ski-board.html', `ski-board-${k}.html`, [
     ['<html lang="ja">', `<html lang="ja" data-theme="${k}">`],
     ['<title>スキー降雪・寒気ボード</title>', `<title>${t.board.title}</title>`],
     ['<h1>スキー降雪・寒気ボード</h1>', t.board.h1],
     [sw('ski-board'), '<a class="btn" href="ski-board.html">通常表示</a>' + sw('ski-board', k)],
     ['<a class="btn" href="map.html">地図で見る</a>', `<a class="btn" href="map-${k}.html">地図で見る</a>`],
-  ], t.board.css);
+  ], t.board.css, t.board.js);
 }
