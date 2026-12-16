@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画面サイズの確認</title>
+<style>
+/* PC のブラウザで、スマホ・タブレットの大きさの枠を並べてページを読み込む確認用のページ。
+   同じサイトの中のページなので、枠の中でもふつうに操作できる（タップの代わりにクリック）。
+   分かるのは「その大きさでの並び方」まで。Safari のアドレスバーの出入り・選択欄の見た目・音は実機で見る */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f5,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#5b6876,#93a1b0);--line:light-dark(#d5dbe3,#2a3542);--acc:30 105 225}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+h1{font-size:16px;margin:0 8px 0 0}
+.grp{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.grp>span{color:var(--sub);font-size:12px;margin-right:2px}
+button,label.ck{font:inherit;padding:5px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+button[aria-pressed=true],label.ck:has(input:checked){background:rgb(var(--acc));border-color:rgb(var(--acc));color:#fff}
+label.ck input{margin:0}
+#stage{display:flex;flex-wrap:wrap;gap:28px;padding:20px;align-items:flex-start}
+figure{margin:0}
+figcaption{font-size:12px;color:var(--sub);margin-bottom:6px;display:flex;gap:8px;align-items:baseline}
+figcaption b{color:var(--ink);font-size:13px}
+/* 端末の枠。中の iframe は実寸で作り、表示だけ縮める（縮めても中のページは実寸の幅で並ぶ） */
+.dev{border:10px solid #1b1f26;border-radius:28px;background:#000;overflow:hidden;box-shadow:0 6px 20px rgb(0 0 0/.25);position:relative}
+.dev.tab{border-radius:18px}
+.dev iframe{border:0;display:block;background:#fff;transform-origin:0 0}
+.hint{color:var(--sub);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>画面サイズの確認</h1>
+  <div class="grp" id="pg"><span>ページ</span></div>
+  <div class="grp" id="th"><span>見た目</span></div>
+  <div class="grp" id="dv"><span>端末</span></div>
+  <div class="grp"><span>向き</span><button id="rot">縦</button></div>
+  <div class="grp"><span>縮尺</span><button data-z="1">100%</button><button data-z=".75">75%</button><button data-z=".5">50%</button></div>
+  <div class="grp"><button id="rl">全部読み直す</button></div>
+  <div class="hint">高さは Safari の上下のバーを引いた見える範囲（目安）</div>
+</header>
+<div id="stage"></div>
+<script>
+// 端末の画面の大きさ（CSS の px）。h は Safari で開いたときの見える高さの目安（上下のバーを引いた値）
+const DEV=[
+  {k:'se',n:'iPhone SE',w:375,h:548},
+  {k:'13',n:'iPhone 13/14',w:390,h:664},
+  {k:'pm',n:'iPhone Pro Max',w:430,h:739},
+  {k:'and',n:'Android（Pixel 7）',w:412,h:839},
+  {k:'mini',n:'iPad mini',w:744,h:1013,tab:1},
+  {k:'ipad',n:'iPad 10.9',w:820,h:1060,tab:1},
+];
+const PAGES=[['map','地図'],['ski-board','降雪ボード']],THEMES=[['','通常'],['-eva','Eva'],['-rpg','RPG']];
+const K='tenki_preview';
+let st={pg:'map',th:'',dv:['se','13','mini'],land:false,z:1};
+try{Object.assign(st,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}};
+const $=id=>document.getElementById(id);
+$('pg').insertAdjacentHTML('beforeend',PAGES.map(([k,n])=>`<button data-pg="${k}">${n}</button>`).join(''));
+$('th').insertAdjacentHTML('beforeend',THEMES.map(([k,n])=>`<button data-th="${k}">${n}</button>`).join(''));
+$('dv').insertAdjacentHTML('beforeend',DEV.map(d=>`<label class="ck"><input type="checkbox" value="${d.k}">${d.n}</label>`).join(''));
+function ui(){
+  for(const b of $('pg').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.pg===st.pg);
+  for(const b of $('th').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.th===st.th);
+  for(const c of $('dv').querySelectorAll('input'))c.checked=st.dv.includes(c.value);
+  $('rot').textContent=st.land?'横':'縦';$('rot').setAttribute('aria-pressed',st.land);
+  for(const b of document.querySelectorAll('[data-z]'))b.setAttribute('aria-pressed',+b.dataset.z===st.z);
+}
+// 枠を作り直す。ページと見た目が同じなら iframe はそのまま（操作した状態を残す）
+function render(force){
+  const url=`${st.pg}${st.th}.html`;
+  const keep=new Map([...$('stage').querySelectorAll('figure')].map(f=>[f.dataset.k,f]));
+  $('stage').innerHTML='';
+  for(const d of DEV.filter(d=>st.dv.includes(d.k))){
+    const w=st.land?d.h:d.w,h=st.land?d.w:d.h;
+    let f=keep.get(d.k);
+    if(!f||force||f.dataset.url!==url){
+      f=document.createElement('figure');f.dataset.k=d.k;f.dataset.url=url;
+      f.innerHTML=`<figcaption><b>${d.n}</b><span></span></figcaption><div class="dev${d.tab?' tab':''}"><iframe src="${url}" title="${d.n}"></iframe></div>`;
+    }
+    f.querySelector('figcaption span').textContent=`${w}×${h}`;
+    const fr=f.querySelector('iframe'),box=f.querySelector('.dev');
+    fr.style.width=w+'px';fr.style.height=h+'px';fr.style.transform=`scale(${st.z})`;
+    box.style.width=w*st.z+20+'px';box.style.height=h*st.z+20+'px';
+    $('stage').appendChild(f);
+  }
+  ui();save();
+}
+$('pg').addEventListener('click',e=>{const b=e.target.closest('[data-pg]');if(b){st.pg=b.dataset.pg;render()}});
+$('th').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(b){st.th=b.dataset.th;render()}});
+$('dv').addEventListener('change',()=>{st.dv=[...$('dv').querySelectorAll('input:checked')].map(c=>c.value);render()});
+$('rot').addEventListener('click',()=>{st.land=!st.land;render()});
+for(const b of document.querySelectorAll('[data-z]'))b.addEventListener('click',()=>{st.z=+b.dataset.z;render()});
+$('rl').addEventListener('click',()=>render(true));
+render();
+</script>
+</body>
+</html>
