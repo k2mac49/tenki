@@ -107,7 +107,7 @@ build('map.html', 'map-eva.html', [
   ['<html lang="ja">', '<html lang="ja" data-theme="eva">'],
   ['<title>上空の寒気と気圧配置</title>', '<title>寒気監視 ― 上空の寒気と気圧配置</title>'],
   ['<h1>上空の寒気と気圧配置</h1>', head('COLD AIR ADVECTION MONITOR　／　SYS-07', '寒気', '監視', 'ATMOSPHERIC PRESSURE PATTERN / UPPER-AIR TEMPERATURE')],
-  ['<a class="btn" href="ski-board.html">降雪ボードへ</a>\n    <button id="reload">', '<a class="btn" href="map.html">通常表示</a><a class="btn" href="ski-board.html">降雪ボードへ</a>\n    <button id="reload">'],
+  ['<a class="btn" href="map-eva.html" id="theme">Eva表示</a>', '<a class="btn" href="map.html" id="theme">通常表示</a>'],
   ['href="ski-board.html"', 'href="ski-board-eva.html"', true],
 ], COMMON + MAP);
 
@@ -115,5 +115,6 @@ build('ski-board.html', 'ski-board-eva.html', [
   ['<html lang="ja">', '<html lang="ja" data-theme="eva">'],
   ['<title>スキー降雪・寒気ボード</title>', '<title>降雪予報 ― スキー降雪・寒気ボード</title>'],
   ['<h1>スキー降雪・寒気ボード</h1>', head('SNOWFALL FORECAST BOARD　／　SYS-08', '降雪', '予報', 'SKI RESORT SNOWFALL / 850hPa COLD AIR')],
-  ['<a class="btn" href="map.html">地図で見る</a>', '<a class="btn" href="ski-board.html">通常表示</a><a class="btn" href="map-eva.html">地図で見る</a>'],
+  ['<a class="btn" href="ski-board-eva.html" id="theme">Eva表示</a>', '<a class="btn" href="ski-board.html" id="theme">通常表示</a>'],
+  ['<a class="btn" href="map.html">地図で見る</a>', '<a class="btn" href="map-eva.html">地図で見る</a>'],
 ], COMMON + BOARD);
