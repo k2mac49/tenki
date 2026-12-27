@@ -249,33 +249,42 @@ function lab(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${pad(d.getM
 function md(t){const d=new Date(t.slice(0,10)+'T00:00:00');return `${pad(d.getMonth()+1)}/${pad(d.getDate())}(${DOW[d.getDay()]})`}
 function nowKey(){const n=new Date();return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}T${pad(n.getHours())}:00`}
 
-// 850hPa気温の色。寒いほど青→紫、暖かいほど黄→赤
-const STOPS=[[-30,[74,20,134]],[-18,[59,79,216]],[-12,[79,143,230]],[-6,[143,211,232]],[0,[233,245,240]],[6,[247,228,99]],[12,[244,163,64]],[18,[232,69,44]]];
+// 色はすべて「段」で塗る（なめらかな階調にしない）。階調だと隣どうしの差が小さく、
+// どこから強くなるのかが一目で分からないため。天気図や雨雲レーダーと同じく、区切りで色をはっきり変える
+// 850hPa気温の色。寒いほど青→紫、暖かいほど黄→赤。3℃ごとの段で、−6℃・−12℃の線と段の境目が一致する
+const STOPS=[[-30,[60,0,100]],[-24,[125,25,185]],[-18,[45,40,215]],[-12,[15,115,240]],[-6,[110,210,255]],[0,[245,250,250]],[6,[255,215,40]],[12,[250,110,20]],[18,[195,15,40]]];
+// 段で塗る：v を step ごとの区切りに丸め、その段の真ん中の色を返す
+const qz=(v,step)=>Math.floor(v/step)*step+step/2;
+// 下限つきの段：st の各段は「その値以上」。いちばん下の段より小さい値も最初の色にする
+function band(st,v){let c=st[0][1];for(const [a,cc] of st)if(v>=a)c=cc;return c}
 function ramp(st,v){
   if(v<=st[0][0])return st[0][1];
   for(let k=1;k<st.length;k++)if(v<=st[k][0]){const [a,ca]=st[k-1],[b,cb]=st[k],t=(v-a)/(b-a);return ca.map((c,i)=>Math.round(c+(cb[i]-c)*t))}
   return st[st.length-1][1];
 }
-const col=v=>ramp(STOPS,v);
+const col=v=>ramp(STOPS,qz(v,3));
 // 地上の気温の色。0℃（雨と雪の境目のおおよその目安）で青系と黄系が入れ替わるようにする
-const T2S=[[-20,[74,20,134]],[-10,[59,79,216]],[-5,[79,143,230]],[0,[170,222,240]],[5,[225,240,205]],[10,[247,228,99]],[20,[244,163,64]],[30,[210,45,40]]];
-const t2col=v=>ramp(T2S,v);
+// 2℃ごとの段。0℃の上下で青と黄緑がはっきり切り替わる
+const T2S=[[-20,[60,0,100]],[-12,[90,40,200]],[-6,[25,90,235]],[-2,[110,200,255]],[0,[200,240,255]],[0.01,[200,245,160]],[4,[150,220,90]],[10,[255,220,40]],[20,[250,120,20]],[30,[195,15,40]]];
+const t2col=v=>ramp(T2S,qz(v,2));
 const css=c=>`rgb(${c.join(' ')})`;
-// 降水の色。雪は白っぽい青→紫、雨は緑→黄→赤（雨雲レーダーに近い並び）。少ない所ほど透かす
-const SNOW=[[0.3,[215,228,255]],[1,[160,190,250]],[3,[95,135,235]],[6,[55,70,200]],[10,[105,40,170]],[15,[185,60,200]]];
-const RAIN=[[0.3,[200,236,180]],[2,[120,205,100]],[5,[245,215,60]],[10,[245,140,40]],[20,[220,40,40]],[40,[150,0,110]]];
+// 降水の色。雪は水色→青→紫→赤紫、雨は緑→黄→赤（雨雲レーダーに近い並び）。段ごとに色をはっきり変える
+// 以前は少ない所ほど白に近く薄く透かしていたため、ふつうの降り方（1〜3cm/3h）がほとんど見えなかった
+const SNOW=[[0.3,[150,215,255]],[1,[60,160,255]],[2,[20,95,245]],[3,[10,40,190]],[5,[120,35,210]],[8,[210,35,200]],[12,[255,60,130]]];
+const RAIN=[[0.3,[170,235,150]],[1,[90,205,80]],[3,[20,160,60]],[5,[255,225,30]],[10,[255,140,20]],[20,[230,30,30]],[40,[150,0,110]]];
 // 雪の水換算が雨より多ければ雪として塗る。0.15未満（目盛りの最小0.3の半分）は塗らない
 function pcol(r,s){
   r=Math.max(0,r||0);s=Math.max(0,s||0);
   const snow=s/0.7>=r,v=snow?s:r;if(v<0.15)return null;
-  return [...ramp(snow?SNOW:RAIN,v),Math.round(255*Math.min(.9,.35+.55*v/0.6))];
+  return [...band(snow?SNOW:RAIN,v),v<0.3?150:225]; // 最小の段の手前（0.15〜0.3）だけ少し透かす
 }
 // 積雪の色：白→水色→青→紫。1cm未満は塗らない
-const SDC=[[1,[235,242,250]],[10,[190,220,245]],[30,[120,175,235]],[50,[70,120,220]],[100,[60,60,190]],[200,[120,40,170]],[300,[200,60,190]]];
-function dcol(v){if(v==null||v<1)return null;return [...ramp(SDC,v),Math.round(255*Math.min(.92,.5+.42*v/30))]}
+const SDC=[[1,[205,235,255]],[10,[130,200,255]],[30,[50,145,245]],[50,[20,80,220]],[100,[90,30,200]],[150,[170,30,200]],[200,[235,40,160]],[300,[200,0,60]]];
+function dcol(v){if(v==null||v<1)return null;return [...band(SDC,v),235]}
 // 海水温の色：冷たい青→緑→黄→暖かい赤
-const STT=[[0,[45,40,140]],[5,[45,95,205]],[10,[55,165,220]],[15,[95,200,165]],[20,[225,220,95]],[25,[245,150,55]],[30,[205,40,45]]];
-const tcol=v=>v==null?null:ramp(STT,v);
+// 2℃ごとの段（白線の間隔と一致）
+const STT=[[0,[40,20,150]],[5,[20,90,230]],[10,[20,180,235]],[15,[60,210,120]],[20,[250,225,40]],[25,[250,120,20]],[30,[200,15,40]]];
+const tcol=v=>v==null?null:ramp(STT,qz(v,2));
 function pdesc(r,s){
   const a=[];if(s>=0.5)a.push(`雪 ${Math.round(s*10)/10}cm`);if(r>=0.5)a.push(`雨 ${Math.round(r*10)/10}mm`);
   return a.length?a.join('＋'):(r>0.1||s>0.1)?'ごく弱い降水':'降水なし';
@@ -987,18 +996,21 @@ $('zout').addEventListener('click',()=>zoomAt(W/2,H/2,1/1.6));
 
 // ---------- 目盛り（選んでいる色のものだけ出す） ----------
 {
-  const lo=-30,hi=18,stops=[];for(let v=lo;v<=hi;v+=2)stops.push(`${css(col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
-  $('cbar').style.background=`linear-gradient(90deg,${stops.join(',')})`;
+  // 段の色の目盛り：段ごとに色を切り替える（グラデーションにしない）
+  const hard=(fn,lo,hi,step)=>{const a=[];for(let v=lo;v<hi;v+=step){const c=css(fn(v+step/2)),p0=((v-lo)/(hi-lo)*100).toFixed(1),p1=(Math.min(hi,v+step)-lo)/(hi-lo)*100;a.push(`${c} ${p0}%`,`${c} ${p1.toFixed(1)}%`)}return `linear-gradient(90deg,${a.join(',')})`};
+  const lo=-30,hi=18;
+  $('cbar').style.background=hard(col,lo,hi,3);
   $('cnum').innerHTML=[-30,-18,-12,-6,0,6,12,18].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('');
   // 降水・積雪の目盛りは値の間隔がそろっていないので、刻みごとに等幅で並べる
   const pbar=(st,bar,num)=>{
-    const n=st.length-1;
-    $(bar).style.background=`linear-gradient(90deg,${st.map(([,c],i)=>`${css(c)} ${(i/n*100).toFixed(1)}%`).join(',')})`;
-    $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/n*100}%">${v}</span>`).join('');
+    const m=st.length;
+    $(bar).style.background=`linear-gradient(90deg,${st.map(([,c],i)=>`${css(c)} ${(i/m*100).toFixed(1)}%,${css(c)} ${((i+1)/m*100).toFixed(1)}%`).join(',')})`;
+    $(num).innerHTML=st.map(([v],i)=>`<span style="left:${i/m*100}%">${v}</span>`).join('');
   };
-  pbar(SNOW,'sbar','snum');pbar(SNOW,'snbar','snnum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');pbar(STT,'tbar','tnum');
-  { const lo=-20,hi=30,st=[];for(let v=lo;v<=hi;v+=1)st.push(`${css(t2col(v))} ${((v-lo)/(hi-lo)*100).toFixed(1)}%`);
-    $('t2bar').style.background=`linear-gradient(90deg,${st.join(',')})`;
+  pbar(SNOW,'sbar','snum');pbar(SNOW,'snbar','snnum');pbar(RAIN,'rbar','rnum');pbar(SDC,'dbar','dnum');
+  $('tbar').style.background=hard(tcol,0,30,2);$('tnum').innerHTML=[0,5,10,15,20,25,30].map(v=>`<span style="left:${v/30*100}%">${v}</span>`).join('');
+  { const lo=-20,hi=30;
+    $('t2bar').style.background=hard(t2col,lo,hi,2);
     $('t2num').innerHTML=[-20,-10,-5,0,5,10,20,30].map(v=>`<span style="left:${(v-lo)/(hi-lo)*100}%">${fmt(v)}</span>`).join('') }
 }
 function legUI(){
