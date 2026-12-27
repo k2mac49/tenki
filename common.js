@@ -145,22 +145,22 @@
     { n: '三井野原', lat: 35.087, lon: 133.112, ar: 'ks', pref: '島根', loc: 1 },
   ];
 
-  // 地図の範囲。st＝格子の間隔（度）、up＝描画前に何倍に補間するか、pst＝等圧線の間隔、lab＝気圧の数字を付ける間隔、
+  // 地図の範囲。st＝格子の間隔（度）、up＝描画前に何倍に補間するか、pst＝等圧線の間隔（hPa。2だと冬型で混みすぎて見づらいので4）、lab＝気圧の数字を付ける間隔、
   // names＝スキー場の名前を出すか。地点数（＝Open-Meteo の回数）は (東西/st+1)×(南北/st+1)。
   // 全国は沖縄（与那国〜大東諸島）まで入れる。拡大は0.4°（沖縄だけ海が広いので0.5°）
   const REGIONS = {
-    jp: { name: '全国', w: 122, e: 149, s: 24, n: 46, st: 1, up: 4, pst: 2, lab: 4, names: false },
-    hk: { name: '北海道', w: 139.4, e: 146.2, s: 41.2, n: 45.6, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
-    th: { name: '東北', w: 137, e: 143.4, s: 37, n: 41.8, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
-    kc: { name: '関東・中部', w: 135.6, e: 141.2, s: 34.6, n: 38.6, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
-    ks: { name: '近畿・中国・四国', w: 131.6, e: 137.2, s: 32.4, n: 36.4, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
-    ky: { name: '九州', w: 128.8, e: 132.4, s: 30.0, n: 34.8, st: 0.4, up: 2, pst: 2, lab: 4, names: true },
-    ok: { name: '沖縄', w: 122.5, e: 131.5, s: 23.5, n: 28.5, st: 0.5, up: 2, pst: 2, lab: 4, names: true },
+    jp: { name: '全国', w: 122, e: 149, s: 24, n: 46, st: 1, up: 4, pst: 4, lab: 4, names: false },
+    hk: { name: '北海道', w: 139.4, e: 146.2, s: 41.2, n: 45.6, st: 0.4, up: 2, pst: 4, lab: 4, names: true },
+    th: { name: '東北', w: 137, e: 143.4, s: 37, n: 41.8, st: 0.4, up: 2, pst: 4, lab: 4, names: true },
+    kc: { name: '関東・中部', w: 135.6, e: 141.2, s: 34.6, n: 38.6, st: 0.4, up: 2, pst: 4, lab: 4, names: true },
+    ks: { name: '近畿・中国・四国', w: 131.6, e: 137.2, s: 32.4, n: 36.4, st: 0.4, up: 2, pst: 4, lab: 4, names: true },
+    ky: { name: '九州', w: 128.8, e: 132.4, s: 30.0, n: 34.8, st: 0.4, up: 2, pst: 4, lab: 4, names: true },
+    ok: { name: '沖縄', w: 122.5, e: 131.5, s: 23.5, n: 28.5, st: 0.5, up: 2, pst: 4, lab: 4, names: true },
   };
 
   // 広域（東アジア〜北西太平洋）。Open-Meteo ではなく NOAA の GFS（1°）を2°おきに抜いて使う（tools/fetch-wide.py）。
   // REGIONS に入れない（fetch-data.js が Open-Meteo で取りに行ってしまうため）。範囲と格子は fetch-wide.py と同じにする
-  const WIDE = { name: '東アジア', w: 96, e: 180, s: 10, n: 62, st: 2, up: 4, pst: 2, lab: 4, names: false };
+  const WIDE = { name: '東アジア', w: 96, e: 180, s: 10, n: 62, st: 2, up: 4, pst: 4, lab: 4, names: false };
   const wkey = G => `${G.w},${G.e},${G.s},${G.n},${G.st},gfs3`;
 
   // はじめて開いたときの表示（以前の9か所と、岩手の真ん中の雫石）
