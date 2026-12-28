@@ -201,6 +201,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
     <div class="chk">
       <span class="wl"><span class="segl">文字</span><span id="fsz" class="seg" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span></span>
       <span class="wl"><span class="segl">風の矢印</span><span id="wl" class="seg" role="group" aria-label="風の矢印"><button data-w="sfc">地上</button><button data-w="up">上空</button><button data-w="off">なし</button></span></span>
+      <label><input type="checkbox" id="L_ct" checked>等高線（近づくと出る）</label>
       <label><input type="checkbox" id="L_cold" checked>850hPa −6／−12℃</label>
       <label><input type="checkbox" id="L_u5" checked>500hPa −30／−36℃</label>
       <label><input type="checkbox" id="L_isob" checked>等圧線</label>
@@ -273,6 +274,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。「推移」「目盛り」は、マウスを合わせている間、スマホは押さえている間だけ出る（推移の赤い縦線＝今。PCでは帯を押すとその時刻へ）。「風の流れ」にチェックを入れると、どの色の上にも風の線を重ねる。線はその時刻の風に乗せて流した目安で、速さは見やすいように変えている。</li>
+  <li>近づくと出る等高線は、国土地理院の標高タイル（DEM10B）を加工して描いている。線の間隔は近づくほど細かくなる（200m→100m→50m→20m）。スキー場の点の位置と海岸線はおおよそなので、大きく拡大すると地形とずれて見えることがある。天気のデータは細かくならない。</li>
   <li>「天気図」は、等圧線と高・低だけを見せる表示。見やすいように気圧を軽くならして線を引き、弱い高・低や近くに重なるものは省く。中心の気圧の数字は、ならす前の値。気象庁の天気図とは作り方が違うので、位置や数字は少しずれる。前線は出ない。</li>
   <li>東アジアの広域（全国の範囲の外）は、米国海洋大気庁（NOAA）の全球モデル GFS（パブリックドメイン）を2°おきにしたもの。3時間ごとで、Open-Meteo（日本付近は気象庁モデル優先）とは別のモデルなので、全国の枠の縁で食い違う（冬の大陸では海面気圧が20hPa以上違うこともある）。枠の外側5°で広域のほうを全国の値へ寄せてつないでいる（日本付近の値は変えない）。前線は描けない。</li>
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
@@ -391,7 +393,7 @@ const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
 // fm＝地図の色（wx＝天気図（等圧線と高・低だけ）、wind＝風速、cold＝寒気、t2＝地上の気温、sn＝降雪だけ、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'wx',fl:0,wf:'sfc',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fl＝風の流れ（動く線）をどの色の上にも重ねる。wf＝風速と流れの高さ（sfc＝地上／up＝上空1500m）。fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
+let lay={fm:'wx',ct:1,fl:0,wf:'sfc',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // ct＝近づいたときの等高線。fl＝風の流れ（動く線）をどの色の上にも重ねる。wf＝風速と流れの高さ（sfc＝地上／up＝上空1500m）。fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
 const CHK=['cold','u5','isob','hl','bd'];
 const FS=()=>[1,1.25,1.5].includes(lay.fs)?lay.fs:1.25;
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){}
@@ -777,7 +779,7 @@ function refreshFocus(){prepF();buildStrip();summary();schedule()}
 
 // ---------- 見ている範囲（拡大縮小） ----------
 // 中心の経度・緯度と、横幅に入る経度の幅（span）で持つ。asp＝縦横比（地方ボタンで決まり、拡大縮小では変えない）
-const JP=REGIONS.jp,MINSPAN=1.2,MAXSPAN=WIDE.e-WIDE.w;
+const JP=REGIONS.jp,MINSPAN=.06,MAXSPAN=WIDE.e-WIDE.w;
 // 地図の枠の縦横比（高さ÷幅）。地域では変えない（以前は地域ごとの形に合わせていたので、押すたびに地図の高さが変わり、
 // スマホでは下にあるものが上下に跳ねていた）。画面の高さの約7割に収め、縦長すぎ・横長すぎにはしない。
 // 画面の高さは読み込み時の値で持つ（スマホはスクロールでアドレスバーが出入りして innerHeight が変わり、そのたびに地図の高さが変わってしまうため）。
@@ -807,15 +809,15 @@ const THEME=document.documentElement.dataset.theme||'',EVA=THEME==='eva';
 // RPG のメニュー窓風（map-rpg.html）：濃紺の海・青黒い陸・白い線と字（黒の縁取り）
 const TH_RPG={sea:'#000030',land:'#141a48',shade:'rgb(0 0 40/.3)',coast:'rgb(236 238 242/.9)',fa:.55,grid:'rgb(124 244 255/.12)',
     iso:'rgb(240 240 244/.95)',iso2:'rgb(240 240 244/.45)',lab:'#f0f0f4',halo:'rgb(0 0 0/.9)',hi:'#7cf4ff',lo:'#e83838',
-    arrow:'#f0e442',ahalo:'rgb(0 0 0/.85)',c6:'#38c8e8',c12:'#c48cff',u30:'#5ce46c',u36:'#ff6a8a',dot:'#000040',dotl:'#eceef2',me:'#f0e442',wx:{sea:'#10248c',land:'#1f5a48',coast:'rgb(124 244 255/.55)',grid:'rgb(255 255 255/.14)',iso:'#fff',edge:'rgb(0 0 30/.8)',lab:'#fff',hi:'#7cf4ff',hit:'#000040',lo:'#e02828',lot:'#fff'},bdr:'rgb(124 244 255/.5)',bdp:'rgb(124 244 255/.35)',
+    arrow:'#f0e442',ahalo:'rgb(0 0 0/.85)',c6:'#38c8e8',c12:'#c48cff',u30:'#5ce46c',u36:'#ff6a8a',dot:'#000040',dotl:'#eceef2',me:'#f0e442',wx:{sea:'#10248c',land:'#1f5a48',coast:'rgb(124 244 255/.55)',grid:'rgb(255 255 255/.14)',iso:'#fff',edge:'rgb(0 0 30/.8)',lab:'#fff',hi:'#7cf4ff',hit:'#000040',lo:'#e02828',lot:'#fff'},ct:'124 244 255',bdr:'rgb(124 244 255/.5)',bdp:'rgb(124 244 255/.35)',
     font:'"Hiragino Sans","Noto Sans JP",sans-serif',fw:700};
 const TH=THEME==='rpg'?TH_RPG:EVA?{sea:'#000',land:'#170b00',shade:'rgb(0 0 0/.25)',coast:'rgb(255 150 30/.95)',fa:.5,grid:'rgb(255 106 0/.22)',
     iso:'rgb(255 205 70/.95)',iso2:'rgb(255 205 70/.45)',lab:'#ffcf4a',halo:'rgb(0 0 0/.9)',hi:'#4dff6a',lo:'#ff2a2a',
-    arrow:'#9dff7a',ahalo:'rgb(0 0 0/.85)',c6:'#35b8ff',c12:'#d46bff',u30:'#2bffd0',u36:'#ff3d8b',dot:'#000',dotl:'#ff9b1a',me:'#ff2a2a',wx:{sea:'#00141c',land:'#4a2500',coast:'rgb(255 150 30/.8)',grid:'rgb(255 106 0/.2)',iso:'#ffe27a',edge:'rgb(0 0 0/.85)',lab:'#ffe27a',hi:'#4dff6a',hit:'#000',lo:'#e01818',lot:'#fff',me:'#fff'},bdr:'rgb(255 60 40/.6)',bdp:'rgb(255 60 40/.4)',
+    arrow:'#9dff7a',ahalo:'rgb(0 0 0/.85)',c6:'#35b8ff',c12:'#d46bff',u30:'#2bffd0',u36:'#ff3d8b',dot:'#000',dotl:'#ff9b1a',me:'#ff2a2a',wx:{sea:'#00141c',land:'#4a2500',coast:'rgb(255 150 30/.8)',grid:'rgb(255 106 0/.2)',iso:'#ffe27a',edge:'rgb(0 0 0/.85)',lab:'#ffe27a',hi:'#4dff6a',hit:'#000',lo:'#e01818',lot:'#fff',me:'#fff'},ct:'255 150 30',bdr:'rgb(255 60 40/.6)',bdp:'rgb(255 60 40/.4)',
     font:'"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif',fw:900}
   :{sea:'#dfe9f3',land:'#f4f1ea',shade:'rgb(0 0 0/.10)',coast:'rgb(20 20 20/.8)',fa:1,grid:null,
     iso:'rgb(25 25 25/.9)',iso2:'rgb(30 30 30/.5)',lab:'#222',halo:'rgb(255 255 255/.85)',hi:'#1e4fd0',lo:'#d42318',
-    arrow:'#1f2630',ahalo:'rgb(255 255 255/.8)',c6:'#1238a8',c12:'#7a1fa2',u30:'#0a8f86',u36:'#c2185b',dot:'#fff',dotl:'#111',me:'#e8251a',wx:{sea:'#4a90dc',land:'#5b7f46',coast:'rgb(25 50 25/.7)',grid:'rgb(255 255 255/.28)',iso:'#fff',edge:'rgb(20 30 40/.75)',lab:'#fff',halo:'rgb(0 0 0/.8)',hi:'#1b3fc4',hit:'#fff',lo:'#cf1d19',lot:'#fff',dotl:'#e8251a',me:'#fff36b'},bdr:'rgb(150 95 40/.75)',bdp:'rgb(150 95 40/.55)',
+    arrow:'#1f2630',ahalo:'rgb(255 255 255/.8)',c6:'#1238a8',c12:'#7a1fa2',u30:'#0a8f86',u36:'#c2185b',dot:'#fff',dotl:'#111',me:'#e8251a',wx:{sea:'#4a90dc',land:'#5b7f46',coast:'rgb(25 50 25/.7)',grid:'rgb(255 255 255/.28)',iso:'#fff',edge:'rgb(20 30 40/.75)',lab:'#fff',halo:'rgb(0 0 0/.8)',ct:'25 40 10',hi:'#1b3fc4',hit:'#fff',lo:'#cf1d19',lot:'#fff',dotl:'#e8251a',me:'#fff36b'},ct:'95 60 20',bdr:'rgb(150 95 40/.75)',bdp:'rgb(150 95 40/.55)',
     font:'"Hiragino Sans","Noto Sans JP",sans-serif',fw:700};
 let C=TH; // いま使う配色。天気図のときだけ海・陸・線の色を差し替える（draw の頭で決める）
 let W=0,H=0,K=1,COS=1;
@@ -869,6 +871,48 @@ const inClip=(c,x,y)=>!c||c.every(([o,[a,b,w,h]])=>{const i=x>=a&&x<=a+w&&y>=b&&
 const g2px=(Gx,u)=>p=>[X(Gx.w+p[0]*Gx.st/u),Y(Gx.s+p[1]*Gx.st/u)];
 const JPG=()=>ds('jp').G;
 
+// ---------- 等高線（近づいたときだけ） ----------
+// 国土地理院の標高タイル（10mメッシュの PNG。色に標高が入っている）を、見えている所の分だけ読む。読めなければ線が出ないだけ
+const DEMU=(z,x,y)=>`https://cyberjapandata.gsi.go.jp/xyz/dem_png/${z}/${x}/${y}.png`,DEM=new Map();
+let CT=null,ctT=0,ctKey='';
+const mx=(lon,z)=>(lon+180)/360*2**z,my=(lat,z)=>{const s=Math.sin(lat*Math.PI/180);return (.5-Math.log((1+s)/(1-s))/(4*Math.PI))*2**z},latOf=(y,z)=>Math.atan(Math.sinh(Math.PI*(1-2*y/2**z)))*180/Math.PI;
+function demTile(z,x,y){
+  const k=z+'/'+x+'/'+y;if(DEM.has(k)){const v=DEM.get(k);DEM.delete(k);DEM.set(k,v);return v}
+  const p=new Promise(ok=>{const im=new Image();im.crossOrigin='anonymous';im.onerror=()=>ok(null); // 海だけの所はタイルが無い
+    im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);const d=g.getImageData(0,0,256,256).data,a=new Float32Array(65536);
+      for(let i=0;i<65536;i++){const v=d[i*4]*65536+d[i*4+1]*256+d[i*4+2];a[i]=v===8388608?NaN:(v<8388608?v:v-16777216)*.01}ok(a)}catch(e){ok(null)}};
+    im.src=DEMU(z,x,y)});
+  DEM.set(k,p);while(DEM.size>48)DEM.delete(DEM.keys().next().value);return p;
+}
+// 見えている範囲の線を作る。線は緯度経度で持ち、動かしている間は作り直さずに描く
+async function ctBuild(z,x0,y0,x1,y1,st,key){
+  const nw=x1-x0+1,nh=y1-y0+1,T=await Promise.all(Array.from({length:nw*nh},(_,i)=>demTile(z,x0+i%nw,y0+Math.floor(i/nw))));
+  if(key!==ctKey)return; // 読んでいる間に別の所へ動いた
+  const NXD=nw*256,NYD=nh*256,h=(i,j)=>{const t=T[(j>>8)*nw+(i>>8)];return t?t[(j&255)*256+(i&255)]:NaN},lon0=x0/2**z*360-180,dl=360/2**z/256,lat0=latOf(y0,z);
+  const la=new Float64Array(NYD);for(let j=0;j<NYD;j++)la[j]=latOf(y0+(j+.5)/256,z)-lat0;
+  const thin=new Path2D(),bold=new Path2D(),lab=[],B=st*5,used=[];
+  for(let j=0;j<NYD-1;j++)for(let i=0;i<NXD-1;i++){
+    const a=h(i,j),b=h(i+1,j),c=h(i+1,j+1),d=h(i,j+1);if(!(a===a&&b===b&&c===c&&d===d))continue;
+    const lo=Math.min(a,b,c,d),hi=Math.max(a,b,c,d);
+    for(let L=Math.max(st,Math.ceil(lo/st)*st);L<hi;L+=st){ // 0m（海岸）は引かない
+      const P=[],e=(u,v,xa,ya,xb,yb)=>{if((u>=L)!==(v>=L)){const t=(L-u)/(v-u);P.push((i+.5+xa+(xb-xa)*t)*dl,la[j+ya]+(la[j+yb]-la[j+ya])*t)}};
+      e(a,b,0,0,1,0);e(b,c,1,0,1,1);e(d,c,0,1,1,1);e(a,d,0,0,0,1);
+      const q=L%B?thin:bold;for(let n=0;n+3<P.length;n+=4){q.moveTo(P[n],P[n+1]);q.lineTo(P[n+2],P[n+3])}
+      if(!(L%B)&&P.length>3&&(i%8===0)&&!used.some(u=>Math.abs(u[0]-i)<70&&Math.abs(u[1]-j)<45)){used.push([i,j]);lab.push([lon0+P[0],lat0+P[1],L])}
+    }}
+  CT={thin,bold,lab,lon0,lat0,st,key};schedule();
+}
+function contours(){
+  const mpp=V.span/W*111320*COS; // 1画素が何mか
+  if(!lay.ct||mpp>170){ctKey='';return null}
+  const st=mpp>65?200:mpp>30?100:mpp>14?50:20,z=Math.max(8,Math.min(14,Math.floor(Math.log2(360/(256*V.span/W*1.4)))));
+  const x0=Math.floor(mx(LON(0),z)),x1=Math.floor(mx(LON(W),z)),y0=Math.floor(my(LAT(0),z)),y1=Math.floor(my(LAT(H),z)),key=[z,x0,y0,x1,y1,st].join();
+  if(key!==ctKey){ctKey=key;clearTimeout(ctT);ctT=setTimeout(()=>{if(key===ctKey)ctBuild(z,x0,y0,x1,y1,st,key).catch(()=>{})},CT?180:0)} // 動かし終わってから読む
+  if(!CT)return null;
+  const M=new DOMMatrix([K*COS,0,0,-K,X(CT.lon0),Y(CT.lat0)]);
+  for(const [p,w,al] of [[CT.thin,.7,.5],[CT.bold,1.5,.75]]){const q=new Path2D();q.addPath(p,M);ctx.lineWidth=w;ctx.lineCap='round';ctx.strokeStyle=`rgb(${C.ct}/${al})`;ctx.stroke(q)}
+  return CT;
+}
 // ---------- 流れる風 ----------
 // 画面の5pxおきに風（東西・南北）を求める。地方→全国→広域の順に細かいものを使い、範囲の縁では外側の値へなめらかに寄せる
 const wcv=document.createElement('canvas'),FST=5;
@@ -905,7 +949,16 @@ function flowSet(f){
   const dp=Math.min(2,devicePixelRatio||1),w=Math.round(W*dp),h=Math.round(H*dp);
   if(fcv.width!==w||fcv.height!==h){fcv.width=w;fcv.height=h}
   fcv.style.cssText=`left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${W}px;height:${H}px`;fx.setTransform(dp,0,0,dp,0,0);
-  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*6))}
+  f.v0={lon:V.lon,lat:V.lat,k:K,c:COS,w:W,h:H,m:lay.fm};
+  // 地図を動かした・拡大した：粒と跡を、緯度経度で同じ場所へ移す（画面に貼り付いたままだと、地図の上を風の模様が滑って見える）
+  const o=old&&old.v0;
+  if(PT&&o&&old.id!==f.id&&o.w===W&&o.h===H&&(o.m==='wind')===(lay.fm==='wind')){
+    const mv=q=>[X(o.lon+(q[0]-W/2)/(o.k*o.c)),Y(o.lat-(q[1]-H/2)/o.k)];
+    for(const p of PT){[p.x,p.y]=mv([p.x,p.y]);p.t=p.t.map(mv);
+      if(p.x<0||p.y<0||p.x>W||p.y>H){ // 画面の外へ出た粒は、新しく見えた所へ優先して置き直す
+        for(let i=0;i<8;i++){born(p,Math.random()*4);const a=W/2+(LON(p.x)-o.lon)*o.k*o.c,b=H/2-(LAT(p.y)-o.lat)*o.k;if(a<0||b<0||a>W||b>H)break}}}
+    if(!still.matches)flowDraw(); // 地図と同じコマで描き、ずれて見えないようにする
+  }else if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*6))}
   if(still.matches){for(let i=0;i<TL;i++)flowStep(FGAP);flowDraw()}else flowRun();
 }
 function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=6+Math.random()*5;p.g=0;p.t=[[p.x,p.y],[p.x,p.y]];return p}
@@ -984,6 +1037,7 @@ function draw(){
     else coast('land');
     ctx.restore();
   }
+  const CTR=contours(); // 等高線（近づいたときだけ）
   if(C.grid){ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.beginPath();const sp=V.span>30?10:5;
     for(let lo=Math.ceil(LON(0)/sp)*sp;lo<=LON(W);lo+=sp){ctx.moveTo(X(lo),0);ctx.lineTo(X(lo),H)}
     for(let la=Math.ceil(LAT(H)/sp)*sp;la<=LAT(0);la+=sp){ctx.moveTo(0,Y(la));ctx.lineTo(W,Y(la))}ctx.stroke()}
@@ -1069,6 +1123,8 @@ function draw(){
     :lay.fm==='sst'&&!SST?'海水温のデータがまだ無い（1日1回の自動取得を待つ）':'';
   if(miss){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const w=ctx.measureText(miss).width+20;
     ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(miss,W/2,27)}
+  if(CTR){const t='標高：国土地理院';ctx.font=`600 ${Math.round(10*FS())}px ${TH.font}`;ctx.textAlign='left';ctx.textBaseline='top';ctx.lineWidth=3;ctx.strokeStyle=C.halo;ctx.strokeText(t,8,7);ctx.fillStyle=C.lab;ctx.fillText(t,8,7);boxes.push([4,3,ctx.measureText(t).width+12,10*FS()+12]);
+    for(const q of CTR.lab)label(q[2]+'m',X(q[0]),Y(q[1]),C.lab,10)}
   FB=boxes;flowSet(lay.fl?fld:null);
   readout();stamp();markSel();
 }
@@ -1210,7 +1266,7 @@ function legUI(){
   for(const e of document.querySelectorAll('[data-leg]'))e.hidden=!e.dataset.leg.split(' ').includes(lay.fm);
   $('legnone').hidden=lay.fm!=='off';
   for(const e of document.querySelectorAll('[data-on]'))e.hidden=lay.fm==='wx'||lay.fm==='wind'||!lay[e.dataset.on]; // 消している線の説明は出さない
-  const wx=lay.fm==='wx'||lay.fm==='wind';$('L_flow').checked=!!lay.fl;$('wf').hidden=!lay.fl&&lay.fm!=='wind';$('legf').hidden=!lay.fl;for(const b of $('wf').children)b.setAttribute('aria-pressed',b.dataset.w===(lay.wf==='up'?'up':'sfc'));for(const k of CHK)$('L_'+k).parentElement.hidden=wx;$('wl').parentElement.hidden=wx||!!lay.fl;$('legp').hidden=wx; // 天気図・風で効かない設定は出さない
+  const wx=lay.fm==='wx'||lay.fm==='wind';$('L_flow').checked=!!lay.fl;$('L_ct').checked=!!lay.ct;$('wf').hidden=!lay.fl&&lay.fm!=='wind';$('legf').hidden=!lay.fl;for(const b of $('wf').children)b.setAttribute('aria-pressed',b.dataset.w===(lay.wf==='up'?'up':'sfc'));for(const k of CHK)$('L_'+k).parentElement.hidden=wx;$('wl').parentElement.hidden=wx||!!lay.fl;$('legp').hidden=wx; // 天気図・風で効かない設定は出さない
   $('legw').hidden=wx||!!lay.fl||lay.wl==='off';$('legw').textContent=lay.wl==='up'?'➜ 上空1500mの風（30m/sで矢印いっぱい）':'➜ 地上の風（15m/sで矢印いっぱい）';
   for(const b of $('wl').children)b.setAttribute('aria-pressed',b.dataset.w===lay.wl);
   for(const b of $('fsz').children)b.setAttribute('aria-pressed',+b.dataset.f===FS());
@@ -1259,6 +1315,7 @@ if(wxFirst&&V.span<30)wxWide();
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
 $('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;lay.fs=+b.dataset.f;saveLay();try{localStorage.setItem('tenki_fs',lay.fs)}catch(_){};legUI();schedule()});
 $('wl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wl=b.dataset.w;saveLay();legUI();schedule()});
+$('L_ct').addEventListener('change',e=>{lay.ct=e.target.checked?1:0;saveLay();schedule()});
 $('L_flow').addEventListener('change',e=>{lay.fl=e.target.checked?1:0;saveLay();legUI();schedule()});
 $('wf').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wf=b.dataset.w;saveLay();legUI();schedule()});
 // 推移・目盛りの窓。マウス＝合わせている間（窓の上に移っても出したまま）、指＝押している間、キーボード＝選んでいる間
