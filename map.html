@@ -1123,8 +1123,8 @@ function draw(){
     :lay.fm==='sst'&&!SST?'海水温のデータがまだ無い（1日1回の自動取得を待つ）':'';
   if(miss){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const w=ctx.measureText(miss).width+20;
     ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(miss,W/2,27)}
-  if(CTR){for(const q of CTR.lab)label(q[2]+'m',X(q[0]),Y(q[1]),C.lab,10);
-    const t='標高：国土地理院';ctx.font=`600 ${Math.round(10*FS())}px ${TH.font}`;ctx.textAlign='left';ctx.textBaseline='top';ctx.lineWidth=3;ctx.strokeStyle=C.halo;ctx.strokeText(t,8,7);ctx.fillStyle=C.lab;ctx.fillText(t,8,7);boxes.push([4,3,ctx.measureText(t).width+12,10*FS()+12])}
+  if(CTR){const t='標高：国土地理院';ctx.font=`600 ${Math.round(10*FS())}px ${TH.font}`;ctx.textAlign='left';ctx.textBaseline='top';ctx.lineWidth=3;ctx.strokeStyle=C.halo;ctx.strokeText(t,8,7);ctx.fillStyle=C.lab;ctx.fillText(t,8,7);boxes.push([4,3,ctx.measureText(t).width+12,10*FS()+12]);
+    for(const q of CTR.lab)label(q[2]+'m',X(q[0]),Y(q[1]),C.lab,10)}
   FB=boxes;flowSet(lay.fl?fld:null);
   readout();stamp();markSel();
 }
