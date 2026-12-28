@@ -345,12 +345,15 @@ const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
 // fm＝地図の色（wx＝天気図（等圧線と高・低だけ）、cold＝寒気、t2＝地上の気温、sn＝降雪だけ、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'cold',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
+let lay={fm:'wx',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
 const CHK=['cold','u5','isob','hl','bd'];
 const FS=()=>[1,1.25,1.5].includes(lay.fs)?lay.fs:1.25;
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){}
 try{const v=+localStorage.getItem('tenki_fs');if(v)lay.fs=v}catch(e){} // 文字の大きさは降雪ボードと共通（どちらで変えても揃う） // fld＝切り替え前の「寒気の色」チェック
-if(!['wx','cold','t2','pcp','sn','sd','sst','off'].includes(lay.fm))lay.fm='cold';
+if(!['wx','cold','t2','pcp','sn','sd','sst','off'].includes(lay.fm))lay.fm='wx';
+// 最初に出すのは天気図（2026-12-28 に利用者が決定）。前から使っている端末も1回だけ天気図に切り替え、そのあとは最後に選んだものを覚える
+const WX1K='tenki_map_wx1';let wxFirst=false;
+try{if(!localStorage.getItem(WX1K)){wxFirst=true;lay.fm='wx';localStorage.setItem(WX1K,'1');localStorage.setItem(LAYK,JSON.stringify(lay))}}catch(e){wxFirst=lay.fm==='wx'}
 if(lay.wind===0)lay.wl='off';delete lay.wind; // 以前の「風」チェック（上空の矢印だけだった）から移す
 if(!['sfc','up','off'].includes(lay.wl))lay.wl='sfc';
 for(const k of CHK)$('L_'+k).checked=!!lay[k];
@@ -1121,11 +1124,16 @@ for(const id of ['strip','strip2','strip3'])$(id).addEventListener('click',e=>{c
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;if(e.key==='ArrowLeft'){stop();go(tm?cur():cur()-1)}if(e.key==='ArrowRight'){stop();go(cur()+1)}});
 for(const k of CHK)$('L_'+k).addEventListener('change',e=>{lay[k]=e.target.checked?1:0;saveLay();legUI();schedule()});
 // 天気図は広く見ないと高・低が入らないので、寄っているときは日本の周りまで引く。ほかの色へ戻したら、動かしていなければ元の見え方に戻す
-let wxBack=null;
+// 戻る先は端末に覚える（開き直しても、寒気などを押せば元の地方に戻れるように）
+const WXBK='tenki_map_wxback';let wxBack=null;
+try{const a=JSON.parse(localStorage.getItem(WXBK)||'null');if(a&&a[0]&&[a[0].lon,a[0].lat,a[0].span,a[0].asp].every(Number.isFinite))wxBack=a}catch(e){}
+const setBack=v=>{wxBack=v;try{v?localStorage.setItem(WXBK,JSON.stringify(v)):localStorage.removeItem(WXBK)}catch(e){}};
+const wxWide=()=>{const v={...V};V={lon:137,lat:37,span:52,asp:FA()};clampV();setBack([v,JSON.stringify(V)]);closeCard();saveView()};
 function wxView(m){
-  if(m==='wx'&&lay.fm!=='wx'){wxBack=null;if(V.span<30){const v={...V};V={lon:137,lat:37,span:52,asp:FA()};clampV();wxBack=[v,JSON.stringify(V)];closeCard();saveView()}}
-  else if(m!=='wx'&&wxBack){if(JSON.stringify(V)===wxBack[1]){V=wxBack[0];clampV();closeCard();saveView()}wxBack=null}
+  if(m==='wx'&&lay.fm!=='wx'){setBack(null);if(V.span<30)wxWide()}
+  else if(m!=='wx'&&wxBack){if(JSON.stringify(V)===wxBack[1]){V=wxBack[0];clampV();closeCard();saveView()}setBack(null)}
 }
+if(wxFirst&&V.span<30)wxWide();
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
 $('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;lay.fs=+b.dataset.f;saveLay();try{localStorage.setItem('tenki_fs',lay.fs)}catch(_){};legUI();schedule()});
 $('wl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wl=b.dataset.w;saveLay();legUI();schedule()});
