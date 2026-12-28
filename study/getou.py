@@ -3,7 +3,7 @@
 # 結果はファイルに残さない・公開しない（独自の予報に当たるため。気象業務法）。
 # 答えの基準は麓の観測点。夏油＝湯田（標高250m）で1日10cm以上、安比・下倉＝岩手松尾（272m）で1日5cm以上（10cm以上は5%の日しか無いため）。
 # 山の上の雪ではない。安比と下倉は基準の観測点が同じなので、見込みも同じになる。違いは「元の予報cm」で見る。
-import csv, glob, json, math, os, subprocess, tempfile, urllib.request
+import csv, glob, json, math, os, subprocess, tempfile, time, urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -28,7 +28,13 @@ mark = lambda p: '◎' if p >= .55 else '○' if p >= .4 else '△' if p >= .25 
 now = datetime.now(timezone(timedelta(hours=9))); today = now.date()
 RES = {'夏油': ('夏油高原', 39.218, 140.865, 900), '安比': ('安比高原', 39.99, 140.97, 900), '下倉': ('八幡平リゾート 下倉', 39.899, 140.957, 605)}   # 下倉の標高は地形データの値（ゲレンデ下付近）
 API = 'https://previous-runs-api.open-meteo.com/v1/forecast?timezone=Asia%2FTokyo&forecast_days=9&wind_speed_unit=ms'
+API = os.environ.get('OM_TEST', API)                    # 取れない場合の試験用
 def call(P, extra):
+    for i in range(4):                                  # 回数制限（429）などは、待って取り直す
+        try: return call1(P, extra)
+        except Exception as e:
+            print(f'取れない（{e}）'); time.sleep(0 if 'OM_TEST' in os.environ else 25)
+def call1(P, extra):
     j = json.load(urllib.request.urlopen(API + ''.join(f'&{k}=' + ','.join(str(p[i]) for p in P) for i, k in enumerate(('latitude', 'longitude', 'elevation'))) + extra, timeout=90))
     return [x['hourly'] for x in (j if isinstance(j, list) else [j])]
 def days(H, k, f):                                      # 24時間そろった日だけ
@@ -36,18 +42,34 @@ def days(H, k, f):                                      # 24時間そろった�
     for t, v in zip(H['time'], H[k]):
         if v is not None: g[t[:10]].append(v)
     return {d: f(v) for d, v in g.items() if len(v) == 24}
-base = dict(zip(SPOT, call([(s['lat'], s['lon'], s['el']) for s in SPOT.values()], '&models=jma_seamless,gfs_seamless&hourly=precipitation,temperature_2m')))
+BM = call([(s['lat'], s['lon'], s['el']) for s in SPOT.values()], '&models=jma_seamless,gfs_seamless&hourly=precipitation,temperature_2m')
+base = dict(zip(SPOT, BM)) if BM else {}
 US = .61                                                # アメリカは多めに出るので、日本の量にそろえる倍率（score.py の倍率の比 1.01÷1.65）
-res = dict(zip(RES, call([r[1:] for r in RES.values()], '&models=best_match,gfs_seamless&hourly=snowfall,wind_gusts_10m')))
-print(f'もと：{now:%m/%d %H:%M} に取った予報（Open-Meteo）。突風は2つのモデル（ヨーロッパ・アメリカ）の幅で、稜線など吹きさらしの最大の目安')
+RM = call([r[1:] for r in RES.values()], '&models=best_match,gfs_seamless&hourly=snowfall,wind_gusts_10m') if BM else None
+res = dict(zip(RES, RM)) if RM else {}
+rec, G = '', {}                                         # 朝の記録（取れなかったときの代わり）
+for f in sorted(glob.glob(ROOT + '/data/history/*.csv'))[-2:]:
+    for r in csv.DictReader(open(f, encoding='utf-8-sig')):
+        if r['取得日'] > rec: rec, G = r['取得日'], {}
+        G[r['地点'], r['対象日']] = r
+SUB = {'夏油': ('夏油高原', 4), '安比・下倉': ('八幡平リゾート 下倉', 2)}   # 代わりに使う場所と、麓との標高差の分の気温（目分量）
+if BM: print(f'もと：{now:%m/%d %H:%M} に取った予報（Open-Meteo）')
+if not (BM and RM): print(f'取れなかった分は、{rec} 朝の記録で代用（精度は落ちる）')
+print('突風は2つのモデル（ヨーロッパ・アメリカ）の幅で、稜線など吹きさらしの最大の目安')
 for n in range(1, 8):
     d = today + timedelta(n); k = d.isoformat(); o = [f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) {n}日先"]
     for name, s in SPOT.items():
-        P, Q, T = [days(base[name], v, f).get(k) for v, f in (('precipitation_jma_seamless', sum), ('precipitation_gfs_seamless', sum), ('temperature_2m_jma_seamless', lambda v: sum(v) / 24))]
+        if BM: P, Q, T = [days(base[name], v, f).get(k) for v, f in (('precipitation_jma_seamless', sum), ('precipitation_gfs_seamless', sum), ('temperature_2m_jma_seamless', lambda v: sum(v) / 24))]
+        else:
+            r = G.get((SUB[name][0], k)); P, Q, T = (float(r['降水mm']) / (1.17 if n >= 3 else 1), None, (float(r['最高気温']) + float(r['最低気温'])) / 2 + SUB[name][1]) if r else (None,) * 3
         # 2日先からは「日本とアメリカの平均」。過去2冬の3日前の採点で一番良かった。1日先は日本だけで差が無い（2日先・4日先からは未確認）
         if n >= 2 and P is not None and Q is not None: P = (P + Q * US) / 2
         if P is None or T is None: o.append(f'{name} 取れず'); continue
         p = round(chance(s, n, P, T) * 20) / 20; o.append(f"{name} {mark(p)} {'約' if n <= 3 else '目安'}{p * 100:.0f}%（{s['note']}。降水{P:.0f}mm・麓の平均{T:.0f}℃）")
+    if not RM:
+        for name, v in RES.items():
+            r = G.get((v[0], k))
+            if r: o.append(f"{name}：元の予報{float(r['降雪cm']):.0f}cm 突風{float(r['最大突風m/s']):.0f}m以下")
     for name, H in res.items():
         sn, g = days(H, 'snowfall_best_match', sum).get(k), [x for x in (days(H, f'wind_gusts_10m_{m}', max).get(k) for m in ('best_match', 'gfs_seamless')) if x is not None]
         o.append(f"{name}：元の予報{'—' if sn is None else f'{sn:.0f}'}cm 突風{min(g):.0f}〜{max(g):.0f}m" if g else f'{name}：突風 取れず')
