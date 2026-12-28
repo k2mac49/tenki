@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>夏油・安比・下倉の雪</title>
+<meta name="claude:search" content="夏油・安比・下倉の3つのスキー場について、明日から7日間に1日10cm以上・20cm以上の雪が降る見込みを見るページ。上に3本の折れ線グラフ、下に場所ごとの表がある。毎晩更新する自分用の雪の見込み表。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 自分だけのページのひな形。数字は getou.py が入れる。このファイル自体には予報を書かない -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1420);--ink:light-dark(#10161f,#eef3f9);--sub:light-dark(#46525f,#b4c0cd);--line:light-dark(#d5dce4,#2c3a4b);--top:light-dark(#0f4fb8,#123a7a);--best:light-dark(#dce9ff,#1d3a66);
+--a:light-dark(#1a5fd0,#6ea6ff);--b:light-dark(#b85c00,#f0a04b);--c:light-dark(#0a7a55,#4fcf9f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+.band{padding:22px max(16px,calc((100% - 860px)/2))}
+header{background:var(--top);color:#fff}
+h1{font-size:21px;line-height:1.3;margin:0 0 10px;font-weight:600}
+#say{font-size:clamp(27px,6.6vw,38px);line-height:1.35;font-weight:700;margin:0;text-wrap:pretty}
+#made{margin:12px 0 0;font-size:17px}
+h2{font-size:25px;line-height:1.3;margin:0 0 6px}
+h2 small{font-size:17px;font-weight:400;color:var(--sub)}
+h2 i{display:inline-block;width:16px;height:16px;margin-right:8px}
+p{margin:0 0 10px}
+.sub{color:var(--sub);font-size:17px}
+svg{display:block;width:100%}
+section+section{border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:10px 2px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:15px;color:var(--sub);font-weight:600;white-space:normal;line-height:1.3;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left}
+td b{font-size:23px}
+td .m{display:inline-block;width:1.2em;text-align:center;font-weight:700}
+tr.best td{background:var(--best)}
+tr.far td{color:var(--sub)}
+@media(max-width:430px){body{font-size:18px}td b{font-size:21px}th{font-size:14px}}
+</style>
+</head>
+<body>
+<header class="band"><h1>夏油・安比・下倉の雪</h1><p id="say"></p><p id="made"></p></header>
+<section class="band"><h2>大雪（1日10cm以上）の見込み</h2><svg id="g" role="img" aria-label="3か所の、10cm以上降る見込みの折れ線"></svg><p class="sub">灰色の所（4日先から）は、当たり具合をまだ確かめていない目安です。</p></section>
+<div id="spots"></div>
+<section class="band"><h2>気象庁の、明日の予報</h2><p id="jma"></p></section>
+<section class="band sub"><h2 style="color:var(--ink)">見方</h2>
+<p>◎55%以上　○40〜54%　△25〜39%　×25%未満</p>
+<p>元の予報は、天気サイトに出ている計算の雪です。寒い日ほど少なめに出ます。</p>
+<p>突風は、予報を過去の実測にならした1日の最大の目安です。尾根では、もっと強いことがあります。</p>
+<p>見込みの式は、標高60〜734mの観測点で試したものです。夏油と安比の900mは、その外側です。</p>
+<p>独自の計算なので、あなただけの参考にしてください。人に見せたり、共有したりしないでください。予報のもとは Open-Meteo と気象庁です。</p></section>
+<script>{
+const D=/*DATA*/null,$=i=>document.getElementById(i),mk=p=>p>=55?'◎':p>=40?'○':p>=25?'△':'×',C={'夏油':'--a','安比':'--b','下倉':'--c'},K=Object.keys(D.rows);
+$('say').textContent=D.say;$('made').textContent=D.made+' 更新（'+D.src+'）';$('jma').textContent=D.jma?D.jma+'（'+D.pub+' 発表）':'今回は取れませんでした。';
+// 点の形も場所ごとに変える（色が分からなくても読める）：丸・四角・三角
+const dot=(k,x,y,f)=>k===K[0]?`<circle cx="${x}" cy="${y}" r="7" ${f}/>`:k===K[1]?`<rect x="${x-6.5}" y="${y-6.5}" width="13" height="13" ${f}/>`:`<path d="M${x-8} ${y+6.5}h16l-8 -14z" ${f}/>`;
+$('spots').innerHTML=K.map(k=>{const R=D.rows[k],top=Math.max(...R.filter(r=>r.n<=3).map(r=>r.p));
+  return `<section class="band"><h2><svg style="display:inline-block;width:20px;height:20px;vertical-align:-2px;margin-right:6px" viewBox="0 0 20 20" aria-hidden="true">${dot(k,10,10,`style="fill:var(${C[k]})"`)}</svg>${k} <small>標高${D.el[k]}m</small></h2><table><thead><tr><th>日</th><th>10cm<br>以上</th><th>20cm<br>以上</th><th>元の<br>予報</th><th>気温</th><th>突風</th></tr></thead><tbody>${R.map(r=>`<tr class="${r.n<=3&&r.p===top&&r.p>=40?'best':r.n>3?'far':''}"><td>${r.d}(${r.w})</td><td><span class="m">${mk(r.p)}</span><b>${r.p}%</b></td><td>${r.q}%</td><td>${r.s}cm</td><td>${r.t}℃</td><td>${r.g}m</td></tr>`).join('')}</tbody></table>${k==='下倉'?'<p class="sub" style="margin-top:10px">下倉は、風が強い日でもリフトが動くゲレンデです。</p>':''}</section>`}).join('');
+const draw=()=>{const v=$('g'),W=v.clientWidth||340,H=Math.min(340,Math.max(270,W*.6)),L=46,r=16,T=14,B=34,n=D.rows[K[0]].length,X=i=>L+14+(W-L-r-28)*i/Math.max(1,n-1),Y=p=>T+(H-T-B)*(1-p/80);let s='';
+  const F=D.rows[K[0]].findIndex(x=>x.n>3);if(F>0)s+=`<rect x="${(X(F-1)+X(F))/2}" y="${T}" width="${W-r-(X(F-1)+X(F))/2}" height="${H-T-B}" style="fill:var(--line)" opacity=".45"/>`;
+  for(const p of [0,20,40,60,80])s+=`<line x1="${L}" x2="${W-r}" y1="${Y(p)}" y2="${Y(p)}" style="stroke:var(--line)"/><text x="${L-6}" y="${Y(p)+6}" text-anchor="end" font-size="17" style="fill:var(--sub)">${p}%</text>`;
+  D.rows[K[0]].forEach((x,i)=>{if(W>520||i%2===0)s+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="17" style="fill:var(--ink)">${x.d}</text>`});
+  for(const k of K){const P=D.rows[k].map((x,i)=>[X(i),Y(x.p)]);s+=`<polyline points="${P.map(p=>p.join()).join(' ')}" fill="none" style="stroke:var(${C[k]})" stroke-width="3.5" stroke-linejoin="round"/>`+P.map(p=>dot(k,...p,`style="fill:var(${C[k]});stroke:var(--bg)" stroke-width="2"`)).join('')}
+  v.setAttribute('viewBox',`0 0 ${W} ${H}`);v.style.height=H+'px';v.innerHTML=s};
+let w=0;const ro=new ResizeObserver(()=>{if($('g').clientWidth!==w){w=$('g').clientWidth;draw()}});ro.observe($('g'));
+const lg=document.createElement('p');lg.innerHTML=K.map(k=>`<span style="white-space:nowrap;margin-right:18px"><svg style="display:inline-block;width:20px;height:20px;vertical-align:-3px;margin-right:5px" viewBox="0 0 20 20" aria-hidden="true">${dot(k,10,10,`style="fill:var(${C[k]})"`)}</svg>${k}</span>`).join('');$('g').before(lg);
+}</script>
+</body>
+</html>

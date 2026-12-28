@@ -1,12 +1,13 @@
 # 夏油・安比・下倉の雪の見込みを画面に出すだけの、自分用の計算。
 #   例）python3 study/getou.py
+#       python3 study/getou.py --html 出力先.html --say "結論の一文"   … 自分だけのページ用。出力先はリポジトリの外にする
 # 結果はファイルに残さない・公開しない（独自の予報に当たるため。気象業務法）。
 #
 # やり方：周りの観測点17か所・7冬（2019-20〜2025-26）で「1日10cm以上（20cm以上）降るか」の式を、場所ごとに作った。
 #   近い観測点ほど重く学ばせる（35kmの重み）。入れるのは、その場所・標高の降水量と気温。
 #   観測点とその冬の両方を隠して当てさせた試験で、言った確率と実際がほぼ合った（10cm以上・1日先：55〜70%→64%、25〜40%→34%）。
 #   観測点は標高60〜734m。夏油・安比の900mは、試した範囲より高い。
-import csv, glob, json, math, os, subprocess, tempfile, time, urllib.request
+import csv, glob, html, json, math, os, subprocess, sys, tempfile, time, urllib.request
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -27,6 +28,13 @@ def chance(s, cm, n, P, T):
     a, b = min(TOP[cm][0], prob(s[f'a{cm}'], P, T)), min(TOP[cm][1], prob(s[f'b{cm}'], P, T))
     p = a if n <= 1 else (a + b) / 2 if n == 2 else b
     return round(min(p, TOP[cm][1] * LATE.get(n, 9)) * 20) / 20
+# 突風：予報の最大値は、実際より大きく出る。周りの4観測点・約820日の「予報（2モデルの平均）→ 実測の平均」でならす
+# 予報20m以上の日でも実測の平均は13m、10日に1日の強い日で16〜18m。麓の観測点の実績なので、尾根ではもっと強いことがある
+GUST = ((0, 6), (6, 7.1), (10, 9.7), (14, 11.1), (18, 13.1), (40, 14))
+def gust(v):
+    for (a, x), (b, y) in zip(GUST, GUST[1:]):
+        if v <= b: return x + (y - x) * (v - a) / (b - a)
+    return GUST[-1][1]
 mark = lambda p: '◎' if p >= .55 else '○' if p >= .4 else '△' if p >= .25 else '×'
 
 now = datetime.now(timezone(timedelta(hours=9))); today = now.date()
@@ -52,9 +60,10 @@ else:
             if r['取得日'] > rec: rec, G = r['取得日'], {}
             G[r['地点'], r['対象日']] = r
     print(f'予報を取れないので、{rec} 朝の記録で代用（精度は落ちる）')
-print('突風は、吹きさらしの所の1日の最大の目安（2つのモデルの幅）。元の予報＝サイトに出ている計算の雪')
+print('突風＝予報を、過去の実測にならした1日の最大の目安。元の予報＝サイトに出ている計算の雪')
+ROWS = {k: [] for k in SPOT}
 for i, (name, s) in enumerate(SPOT.items()):
-    print(f"\n【{name}】標高{s['at'][2]}m\n日付 | 10cm以上 | 20cm以上 | 元の予報cm | 降水mm | 平均気温 | 突風m/s")
+    print(f"\n【{name}】標高{s['at'][2]}m\n日付 | 10cm以上 | 20cm以上 | 元の予報cm | 降水mm | 平均気温 | 突風m/s（ならす前の予報）")
     if J: D = {(v, m): days(J[i], f'{v}_{m}', f) for v, f in (('precipitation', sum), ('temperature_2m', mean), ('snowfall', sum), ('wind_gusts_10m', max)) for m in ('jma_seamless', 'gfs_seamless', 'best_match')}
     for n in range(1, 8):
         d = today + timedelta(n); k = d.isoformat()
@@ -67,17 +76,31 @@ for i, (name, s) in enumerate(SPOT.items()):
             r = G.get((s['rec'], k)); P, T, S, g = (float(r['降水mm']) / (1.17 if n >= 3 else 1), (float(r['最高気温']) + float(r['最低気温'])) / 2, float(r['降雪cm']), [float(r['最大突風m/s'])]) if r else (None,) * 4
         if None in (P, T, S) or not g: print(f'{d.month}/{d.day} 取れず'); continue
         p, q = chance(s, 10, n, P, T), chance(s, 20, n, P, T)
-        print(f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) | {mark(p)} {'目安' if n > 3 else ''}{p * 100:.0f}% | {q * 100:.0f}% | {S:.0f} | {P:.0f} | {T:.0f}℃ | {min(g):.0f}〜{max(g):.0f}")
+        print(f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) | {mark(p)} {'目安' if n > 3 else ''}{p * 100:.0f}% | {q * 100:.0f}% | {S:.0f} | {P:.0f} | {T:.0f}℃ | {gust(mean(g)):.0f}（{min(g):.0f}〜{max(g):.0f}）")
+        ROWS[name].append(dict(d=f'{d.month}/{d.day}', w='月火水木金土日'[d.weekday()], n=n, p=round(p * 100), q=round(q * 100), s=round(S), t=round(T), g=round(gust(mean(g)))))
 print()
 with tempfile.TemporaryDirectory() as t:                # 気象庁の、明日の予報（そのまま）
+    JMA = []
     subprocess.run(['node', os.path.join(ROOT, 'tools/fetch-wdist.js'), t], capture_output=True)
     N = {s['rec']: k for k, s in SPOT.items()}
     for f in glob.glob(t + '/2*.csv'):
         for r in csv.DictReader(open(f, encoding='utf-8-sig')):
-            if r['名前'] in N: print('気象庁', r['発表'], '発表', r['対象日'], N[r['名前']], f"{r['下限cm']}〜{r['上限cm']}cm", '3時間ごとの段階', r['3時間ごとの段階'])
+            if r['名前'] in N:
+                JMA.append((N[r['名前']], r['下限cm'], r['上限cm'], r['発表'], r['3時間ごとの段階'][1:]))
+                print('気象庁', r['発表'], '発表', r['対象日'], N[r['名前']], f"{r['下限cm']}〜{r['上限cm']}cm", '3時間ごとの段階', r['3時間ごとの段階'])
 for f in sorted(glob.glob(ROOT + '/data/amedas/*.csv'))[-1:]:   # 最近の答え
     A = list(csv.DictReader(open(f, encoding='utf-8-sig')))
     for i, m in (('33631', '湯田'), ('33226', '岩手松尾')): print('麓の実測', m, [(r['日付'][5:], r['降雪cm']) for r in A if r['観測所番号'] == i][-3:])
 for f in sorted(glob.glob(ROOT + '/data/wdist/actual-*.csv'))[-1:]:
     A = list(csv.DictReader(open(f, encoding='utf-8-sig')))
     for k, s in SPOT.items(): print('その場所の推定', k, [(r['対象日'][5:], r['降雪の下限cm'] + '〜' + r['降雪の上限cm(未満)']) for r in A if r['名前'] == s['rec']][-3:])
+
+if '--html' in sys.argv:
+    arg = lambda k, z='': sys.argv[sys.argv.index(k) + 1] if k in sys.argv else z
+    # 気象庁の明日の予報は、言い回しだけそろえてそのまま出す
+    jma = '／'.join(f"{n} {a}cm" + ('以上' if b == '' else '' if a == b else f'〜{b}cm') for n, a, b, *_ in JMA)
+    data = dict(made=f'{now.month}/{now.day} {now:%H:%M}', src='新しい予報' if J else f'{rec} 朝の記録（予報を取れなかったため）', say=arg('--say'), rows=ROWS, el={k: s['at'][2] for k, s in SPOT.items()}, jma=jma, pub=JMA[0][3] if JMA else '')
+    out = os.path.abspath(arg('--html'))
+    if out.startswith(os.path.abspath(ROOT) + os.sep): raise SystemExit('リポジトリの中には書き出さない（公開の場所のため）')
+    page = open(os.path.join(ROOT, 'study/page.html'), encoding='utf-8').read().replace('/*DATA*/null', json.dumps(data, ensure_ascii=False).replace('<', '\\u003c'))
+    open(out, 'w', encoding='utf-8').write(page); print('ページ：', out)
