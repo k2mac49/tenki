@@ -274,7 +274,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 <summary>データと注意点</summary>
 <ul class="sub">
   <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。「推移」「目盛り」は、マウスを合わせている間、スマホは押さえている間だけ出る（推移の赤い縦線＝今。PCでは帯を押すとその時刻へ）。「風の流れ」にチェックを入れると、どの色の上にも風の線を重ねる。線はその時刻の風に乗せて流した目安で、速さは見やすいように変えている。</li>
-  <li>近づくと出る等高線は、国土地理院の標高タイル（DEM10B）を加工して描いている。線の間隔は近づくほど細かくなる（200m→100m→50m→20m）。スキー場の点の位置と海岸線はおおよそなので、大きく拡大すると地形とずれて見えることがある。天気のデータは細かくならない。</li>
+  <li>近づくと出る等高線は、国土地理院の標高タイル（DEM10B）を加工して描いている。線の間隔は近づくほど細かくなる（100m→50m→20m）。スキー場の点の位置と海岸線はおおよそなので、大きく拡大すると地形とずれて見えることがある。天気のデータは細かくならない。</li>
   <li>「天気図」は、等圧線と高・低だけを見せる表示。見やすいように気圧を軽くならして線を引き、弱い高・低や近くに重なるものは省く。中心の気圧の数字は、ならす前の値。気象庁の天気図とは作り方が違うので、位置や数字は少しずれる。前線は出ない。</li>
   <li>東アジアの広域（全国の範囲の外）は、米国海洋大気庁（NOAA）の全球モデル GFS（パブリックドメイン）を2°おきにしたもの。3時間ごとで、Open-Meteo（日本付近は気象庁モデル優先）とは別のモデルなので、全国の枠の縁で食い違う（冬の大陸では海面気圧が20hPa以上違うこともある）。枠の外側5°で広域のほうを全国の値へ寄せてつないでいる（日本付近の値は変えない）。前線は描けない。</li>
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
@@ -904,8 +904,9 @@ async function ctBuild(z,x0,y0,x1,y1,st,key){
 }
 function contours(){
   const mpp=V.span/W*111320*COS; // 1画素が何mか
-  if(!lay.ct||mpp>170){ctKey='';return null}
-  const st=mpp>65?200:mpp>30?100:mpp>14?50:20,z=Math.max(8,Math.min(14,Math.floor(Math.log2(360/(256*V.span/W*1.4)))));
+  if(!lay.ct||mpp>55){ // スマホで幅20kmほどから出す（遠くから出すとうるさいため。はじめ170だった）
+    ctKey='';return null}
+  const st=mpp>30?100:mpp>14?50:20,z=Math.max(8,Math.min(14,Math.floor(Math.log2(360/(256*V.span/W*1.4)))));
   const x0=Math.floor(mx(LON(0),z)),x1=Math.floor(mx(LON(W),z)),y0=Math.floor(my(LAT(0),z)),y1=Math.floor(my(LAT(H),z)),key=[z,x0,y0,x1,y1,st].join();
   if(key!==ctKey){ctKey=key;clearTimeout(ctT);ctT=setTimeout(()=>{if(key===ctKey)ctBuild(z,x0,y0,x1,y1,st,key).catch(()=>{})},CT?180:0)} // 動かし終わってから読む
   if(!CT)return null;
@@ -1076,6 +1077,7 @@ function draw(){
       for(const e of [1,0])for(const {L:v,lines} of f.iso)stroke(lines,WX.cvt,e?C.edge:C.iso,(v%20===0?3.2:1.8)+(e?2.2:0))}}}
   // 4) 文字。重ならないよう、置いた場所を覚えて次は避ける
   const boxes=[];
+  if(CTR){ctx.font=`600 ${Math.round(10*FS())}px ${TH.font}`;boxes.push([4,3,ctx.measureText('標高：国土地理院').width+12,10*FS()+12])} // 左上の出典の場所を先に空ける
   const label=(txt,x,y,color,size,overDots)=>{ // overDots＝スキー場の点には重なってよい（注目の名前だけ）
     size=Math.round(size*FS()); // 文字の大きさの設定（標準・大・特大）を、地図の字すべてにかける
     ctx.font=`${TH.fw} ${size}px ${TH.font}`;const w=ctx.measureText(txt).width+6,h=size+4;
@@ -1123,8 +1125,9 @@ function draw(){
     :lay.fm==='sst'&&!SST?'海水温のデータがまだ無い（1日1回の自動取得を待つ）':'';
   if(miss){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const w=ctx.measureText(miss).width+20;
     ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(miss,W/2,27)}
-  if(CTR){const t='標高：国土地理院';ctx.font=`600 ${Math.round(10*FS())}px ${TH.font}`;ctx.textAlign='left';ctx.textBaseline='top';ctx.lineWidth=3;ctx.strokeStyle=C.halo;ctx.strokeText(t,8,7);ctx.fillStyle=C.lab;ctx.fillText(t,8,7);boxes.push([4,3,ctx.measureText(t).width+12,10*FS()+12]);
-    for(const q of CTR.lab)label(q[2]+'m',X(q[0]),Y(q[1]),C.lab,10)}
+  if(CTR){const t='標高：国土地理院';ctx.font=`600 ${Math.round(10*FS())}px ${TH.font}`;ctx.textAlign='left';ctx.textBaseline='top';ctx.lineWidth=3;ctx.strokeStyle=C.halo;ctx.strokeText(t,8,7);ctx.fillStyle=C.lab;ctx.fillText(t,8,7);
+    // 高さの数字は、画面に4つまで・同じ高さは1回だけ・間を空けて（多いと見づらいため）
+    const put=[];for(const q of CTR.lab){if(put.length>=4)break;const x=X(q[0]),y=Y(q[1]);if(x<30||y<20||x>W-30||y>H-20||put.some(p=>p[2]===q[2]||Math.hypot(p[0]-x,p[1]-y)<W*.24))continue;if(label(q[2]+'m',x,y,C.lab,10))put.push([x,y,q[2]])}}
   FB=boxes;flowSet(lay.fl?fld:null);
   readout();stamp();markSel();
 }
