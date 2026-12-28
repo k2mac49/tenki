@@ -86,6 +86,10 @@ details p{overflow-wrap:anywhere}
   <div class="card" id="leads"></div>
   <p class="sub" id="same"></p>
 
+  <h2 id="bandh"></h2>
+  <div class="card" id="bands"></div>
+  <p class="sub">過去の集計です。これからの予報ではありません。</p>
+
   <h2>日ごとの変化（降雪 cm）</h2>
   <div class="bar"><select id="spot" aria-label="スキー場"></select></div>
   <p id="stn"></p>
@@ -121,6 +125,8 @@ details p{overflow-wrap:anywhere}
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LEADS=[7,5,3,1],TH=10,START=[2026,12]; // TH＝「まとまった雪」の境目（cm）。START＝記録を始めた月
 const FEW_DAYS=20;                            // 10cm以上が絡んだ日がこれより少なければ「まだ参考程度」と出す（目安として決めた値）
+const BANDS=[[0,1,'1cm未満'],[1,5,'1cm以上 5cm未満'],[5,10,'5cm以上 10cm未満'],[10,Infinity,'10cm以上']]; // 予報の数字の区切り
+const FEW_N=20;                               // 区切りの件数がこれより少なければ「件数が少ない」と添える（目安として決めた値）
 const PAGE=14;                                // 日ごとの表に最初に出す行数
 // 実測で比べる場所。主要50か所のうち、降雪を測るアメダスが10km以内・標高差500m以内にある所（2026-12-28 に気象庁の観測点一覧から選んだ）。
 // [スキー場, 観測所番号, 観測点, 緯度, 経度, 標高m]
@@ -187,11 +193,12 @@ const MARK={hit:['◎','当たり'],fa:['▲','空振り'],ms:['▼','見逃し'
 
 // 集計。R＝答えに使う結果（O か A）。days を渡すと、その日だけで数える
 function stat(l,ns,R,days=DAYS){
-  const r={n:0,hit:0,fa:0,ms:0,sp:0,sa:0,days:new Set(),ev:new Set()};
+  const r={n:0,hit:0,fa:0,ms:0,sp:0,sa:0,days:new Set(),ev:new Set(),bands:BANDS.map(()=>[0,0])};
   for(const d of days)for(const n of ns){
     const a=R.get(key(n,d)),p=F.get(l+'|'+key(n,d));
     if(a==null||p==null)continue;
     r.n++;r.days.add(d);r.sp+=p;r.sa+=a;
+    const b=r.bands[BANDS.findIndex(x=>p<x[1])];b[1]++;if(a>=TH)b[0]++;
     const j=judge(p,a);if(j){r[j]++;r.ev.add(d)}
   }
   return r;
@@ -211,10 +218,10 @@ function volume(r){
   const x=Math.round((r.sp/r.sa-1)*20)/2;           // 0.5割きざみ
   return x===0?'結果とほぼ同じ':`約${Math.abs(x)}割${x>0?'多め':'少なめ'}`;
 }
-function row(q,a,b){
-  if(!b)return `<div class="m"><span class="q">${q}</span><span class="sub">該当なし（10cm以上が0件）</span></div>`;
+function row(q,a,b,none='該当なし（10cm以上が0件）',few=''){
+  if(!b)return `<div class="m"><span class="q">${q}</span><span class="sub">${none}</span></div>`;
   const k=Math.round(a/b*10);
-  return `<div class="m"><span class="q">${q}</span><span class="dots" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i${i<k?' class="on"':''}></i>`).join('')}</span><span class="v">${pct(a,b)}%</span><span class="q sub">${b}件中${a}件</span></div>`;
+  return `<div class="m"><span class="q">${q}</span><span class="dots" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i${i<k?' class="on"':''}></i>`).join('')}</span><span class="v">${pct(a,b)}%</span><span class="q sub">${b}件中${a}件${few}</span></div>`;
 }
 function draw(){
   for(const b of $('lead').children)b.setAttribute('aria-pressed',+b.dataset.l===lead);
@@ -225,6 +232,8 @@ function draw(){
   $('few').innerHTML=`<b>まだ参考程度です。</b>予報か結果が10cm以上だった日は${r.ev.size}日だけ。寒波ひとつで数字が大きく動きます。`;
   $('leads').innerHTML=LEADS.map(l=>{const s=stat(l,ns,R);
     return `<div class="ld"><h3>${l}日前の予報</h3>${row('「10cm以上」と出て、当たった',s.hit,s.hit+s.fa)}${row('10cm以上降った日を、予報できていた',s.hit,s.hit+s.ms)}<div class="sub">${span(s.days)}${!obs&&volume(s)?`／合計の量：${volume(s)}`:''}</div></div>`}).join('');
+  $('bandh').textContent=`${lead}日前の予報の数字ごとに、結果が10cm以上だった割合`;
+  $('bands').innerHTML=BANDS.map(([,,w],i)=>{const [a,b]=r.bands[i];return row(`予報が<b>${w}</b>`,a,b,'該当なし（0件）',b<FEW_N?'（件数が少ない）':'')}).join('');
   // 何日前かで対象の日数が違う（7日前は記録開始から7日たたないと無い）ので、日をそろえた率も添える
   const per=LEADS.map(l=>stat(l,ns,R).days),com=DAYS.filter(d=>per.every(s=>s.has(d)));
   $('same').innerHTML=LEADS.some(l=>{const s=stat(l,ns,R,com);return s.hit+s.fa})?`<b>日をそろえて比べると</b>（${span(com)}）<br>「10cm以上」の当たり：${LEADS.map(l=>{const s=stat(l,ns,R,com),b=s.hit+s.fa;return `<span style="white-space:nowrap">${l}日前 ${b?pct(s.hit,b)+'%':'該当なし'}</span>`}).join('／')}<br>上の表は予報ごとに日数が違うため、差がそのまま実力差とは限りません。`:'';
