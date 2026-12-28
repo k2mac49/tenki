@@ -63,9 +63,9 @@ jobs:
         continue-on-error: true
         run: node tools/fetch-models.js data/models
 
-      # 気象庁の天気分布予報（明日の降雪量）。1日1回、地図の画像を約220枚読む（Open-Meteo は使わない）
+      # 気象庁の「天気分布予報」（明日の降雪量）。今の予報と、どちらが当たるかを比べる。Open-Meteo は使わない
       - name: 気象庁の予報を記録
-        timeout-minutes: 4   # 取れなくても、予報の更新と公開は続ける
+        timeout-minutes: 4
         continue-on-error: true
         run: node tools/fetch-wdist.js data/wdist
 
