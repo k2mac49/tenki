@@ -25,6 +25,8 @@ button,select{font:inherit;padding:6px 12px;min-height:44px;border-radius:8px;bo
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0}
+#lead button{white-space:nowrap;padding-inline:clamp(4px,2vw,12px)}
+select{font-size:min(calc(15px*var(--fs,1.25)),5.2vw)} /* 狭い画面で長い名前の末尾が切れないように */
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:light-dark(#1a5fd0,#2a63b8);color:#fff;font-weight:700}
 .seg button:focus-visible{outline-offset:-4px}
