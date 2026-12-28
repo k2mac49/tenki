@@ -76,6 +76,7 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 #step{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:460px;margin-top:8px}
 #step button{padding:4px 2px;font-size:min(calc(15px*var(--fs,1)),4.1vw,20px);white-space:nowrap;letter-spacing:0}
 #step #nowb{font-weight:700}
+#step button:disabled{opacity:.35;cursor:default}
 #play{flex:none;min-width:6.6em;white-space:nowrap}
 #ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
 #ctl input{flex:1;height:44px;accent-color:rgb(var(--snow))}
@@ -112,7 +113,8 @@ details{margin-top:28px}
 .pop{position:fixed;z-index:45;width:min(480px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;box-shadow:0 8px 30px rgb(0 0 0/.35);user-select:none;-webkit-user-select:none}
 .pop h2{margin:0 0 6px}
 .pop .num{margin:0 8px}.pop .bar{margin-left:8px;margin-right:8px}
-#flow{position:absolute;z-index:1;pointer-events:none}
+#flow{position:absolute;z-index:1;pointer-events:none;transition:opacity .4s}
+#flow.off{opacity:0;transition:none}
 /* スマホ：地図が最初の画面に入るよう、上の操作を詰める。地域・色・上のボタンは折り返さず横に流す
    （折り返すと行数が増えて地図が下へ押し出されるため） */
 @media(max-width:600px){
@@ -942,25 +944,25 @@ function windField(ls,fill){ // fill＝風速の色も塗る
 // 線は粒を風に乗せて動かし、通った跡を描く。地図とは別の重ね絵にして、地図は描き直さない。
 // 見えていないとき・別の表示のときは止め、1秒30コマに抑える（電池のため）。端末が「動きを減らす」なら、止まった流線で見せる
 const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,FMIN=9,FSP=.9,FGAP=.14,still=matchMedia('(prefers-reduced-motion:reduce)');
-let FB=[],WF=null,PT=null,fraf=0,flast=0,fvis=true;
+let FB=[],WF=null,PT=null,fraf=0,flast=0,fvis=true,ftm=0;
 new IntersectionObserver(e=>{fvis=e[e.length-1].isIntersecting;flowRun()}).observe(cv);
-document.addEventListener('visibilitychange',flowRun);still.addEventListener('change',()=>{PT=null;schedule()});
+document.addEventListener('visibilitychange',flowRun);still.addEventListener('change',()=>{PT=null;ftm=0;schedule()});
 function flowSet(f){
-  const old=WF;WF=f;fcv.hidden=!f;if(!f){PT=null;return}
+  const old=WF;WF=f;fcv.hidden=!f;if(!f){PT=null;clearTimeout(ftm);ftm=0;return}
   const dp=Math.min(2,devicePixelRatio||1),w=Math.round(W*dp),h=Math.round(H*dp);
   if(fcv.width!==w||fcv.height!==h){fcv.width=w;fcv.height=h}
   fcv.style.cssText=`left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${W}px;height:${H}px`;fx.setTransform(dp,0,0,dp,0,0);
-  f.v0={lon:V.lon,lat:V.lat,k:K,c:COS,w:W,h:H,m:lay.fm};
-  // 地図を動かした・拡大した：粒と跡を、緯度経度で同じ場所へ移す（画面に貼り付いたままだと、地図の上を風の模様が滑って見える）
-  const o=old&&old.v0;
-  if(PT&&o&&old.id!==f.id&&o.w===W&&o.h===H&&(o.m==='wind')===(lay.fm==='wind')){
-    const mv=q=>[X(o.lon+(q[0]-W/2)/(o.k*o.c)),Y(o.lat-(q[1]-H/2)/o.k)];
-    for(const p of PT){[p.x,p.y]=mv([p.x,p.y]);p.t=p.t.map(mv);
-      if(p.x<0||p.y<0||p.x>W||p.y>H){ // 画面の外へ出た粒は、新しく見えた所へ優先して置き直す
-        for(let i=0;i<8;i++){born(p,Math.random()*4);const a=W/2+(LON(p.x)-o.lon)*o.k*o.c,b=H/2-(LAT(p.y)-o.lat)*o.k;if(a<0||b<0||a>W||b>H)break}}}
-    if(!still.matches)flowDraw(); // 地図と同じコマで描き、ずれて見えないようにする
-  }else if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*6))}
-  if(still.matches){for(let i=0;i<TL;i++)flowStep(FGAP);flowDraw()}else flowRun();
+  // 地図を動かしている間（ドラッグ・拡大・地域の切り替え）は線を消し、止まってから出し直す。
+  // 線を地図に付けて動かすと、拡大で跡が何倍にも伸びて「ぴゅーっ」と流れて見えたため（2026-12-28 の指摘）
+  if(old&&old.id!==f.id){PT=null;fx.clearRect(0,0,W,H);fcv.classList.add('off');clearTimeout(ftm);ftm=setTimeout(flowSeed,220);return}
+  if(!PT){if(!ftm)flowSeed();return}
+  if(still.matches){flowSeed();return}
+  flowRun();
+}
+// 粒をまき、跡がふだんの長さになるまで先に進めておいてから見せる（短い点から伸びてくるのも動いて見えるため）
+function flowSeed(){
+  ftm=0;if(!WF)return;const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*4));
+  for(let i=0;i<TL+1;i++)flowStep(FGAP);flowDraw();fcv.classList.remove('off');if(!still.matches)flowRun();
 }
 function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=6+Math.random()*5;p.g=0;p.t=[[p.x,p.y],[p.x,p.y]];return p}
 function flowStep(dt){
@@ -984,8 +986,8 @@ function flowDraw(){
   for(const b of FB)fx.clearRect(b[0],b[1],b[2]-b[0],b[3]-b[1]); // 地名・数字・高低の印の上には描かない
 }
 function flowRun(){
-  if(fraf||!WF||!fvis||document.hidden||still.matches)return;flast=0;
-  const go=t=>{fraf=0;if(!WF||!fvis||document.hidden||still.matches)return;
+  if(fraf||!WF||!PT||!fvis||document.hidden||still.matches)return;flast=0;
+  const go=t=>{fraf=0;if(!WF||!PT||!fvis||document.hidden||still.matches)return;
     if(!flast)flast=t-33;if(t-flast>=30){flowStep(Math.min(.07,(t-flast)/1000));flowDraw();flast=t}fraf=requestAnimationFrame(go)};
   fraf=requestAnimationFrame(go);
 }
@@ -1129,7 +1131,7 @@ function draw(){
     // 高さの数字は、画面に4つまで・同じ高さは1回だけ・間を空けて（多いと見づらいため）
     const put=[];for(const q of CTR.lab){if(put.length>=4)break;const x=X(q[0]),y=Y(q[1]);if(x<30||y<20||x>W-30||y>H-20||put.some(p=>p[2]===q[2]||Math.hypot(p[0]-x,p[1]-y)<W*.24))continue;if(label(q[2]+'m',x,y,C.lab,10))put.push([x,y,q[2]])}}
   FB=boxes;flowSet(lay.fl?fld:null);
-  readout();stamp();markSel();
+  readout();stamp();markSel();stepUI();
 }
 // スキー場の点。注目は赤い輪で先に場所を取る。寄って見ているときは名前も出す（右・左・上・下の順に空きを探す）
 // ローカル（loc）は寄ったとき（横幅12°以下＝地方の地図くらい）だけ、少し小さい点で出す。名前は主要より後に置く（重なれば省く）
@@ -1278,15 +1280,18 @@ function legUI(){
 
 // ---------- 操作：時刻・表示の切替 ----------
 let timer=null;
-function go(k){const T=times();if(!T.length)return;tkey=T[Math.max(0,Math.min(T.length-1,k))];tm=0;if(cardS)openCard(cardS);schedule()}
+// 時刻が変わらないとき（一番古い・一番新しい時刻でさらに押した、同じ時刻を押した）は、何も描き直さない
+function go(k){const T=times();if(!T.length)return;const t=T[Math.max(0,Math.min(T.length-1,k))];if(t===tkey&&!tm)return;tkey=t;tm=0;if(cardS)openCard(cardS);schedule()}
 // 分単位の位置（時刻の番号＋分/60）へ。最後の時刻より先は無いので、そこで止める
 function goPos(x){const T=times();if(!T.length)return;x=Math.max(0,Math.min(T.length-1,x));const k=Math.floor(x),m=Math.round((x-k)*60);
-  if(m>=60){tkey=T[Math.min(T.length-1,k+1)];tm=0}else{const c=tkey;tkey=T[k];tm=k>=T.length-1?0:m;if(cardS&&c!==tkey)openCard(cardS)}schedule()}
+  if(m>=60){tkey=T[Math.min(T.length-1,k+1)];tm=0}else{const c=tkey;tkey=T[k];const n=k>=T.length-1?0:m;if(c===tkey&&n===tm)return;tm=n;if(cardS&&c!==tkey)openCard(cardS)}schedule()}
 const tpos=()=>cur()+tm/60;
+// 端の時刻では、先へ動かすボタンを薄くして押せなくする。「1日」は丸1日動けるときだけ（18:00→00:00 のような半端な動きをさせない）
+function stepUI(){const n=times().length,p=tpos();for(const [i,off] of [['prev',p<=0],['dprev',p<24],['next',p>=n-1],['dnext',p>n-25]])$(i).disabled=!n||off}
 function stop(){if(timer){cancelAnimationFrame(timer);timer=null}$('play').textContent='▶︎ 再生'}
 $('prev').addEventListener('click',()=>{stop();go(tm?cur():cur()-1)}); // 推定の途中なら、まずその時刻ちょうどへ
 $('next').addEventListener('click',()=>{stop();go(cur()+1)});
-// 1日：同じ時刻のまま前後の日へ（端を超えるときは端で止まる）。今：開いたときと同じ、今の時刻へ
+// 1日：同じ時刻のまま前後の日へ（丸1日動けないときは押せない。stepUI）。今：開いたときと同じ、今の時刻へ
 $('dprev').addEventListener('click',()=>{stop();goPos(tpos()-24)});
 $('dnext').addEventListener('click',()=>{stop();goPos(tpos()+24)});
 $('nowb').addEventListener('click',()=>{stop();tkey=null;initT();if(cardS)openCard(cardS);schedule()});
