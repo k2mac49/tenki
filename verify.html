@@ -87,7 +87,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 
     <h2>「10cm以上降る」と出たとき、本当に降った？</h2>
     <div class="card" id="qa"></div>
-    <p class="note">●＝降った　○＝降らなかった</p>
+    <p class="note">●＝降った　○＝降らなかった<br>「10回あたり」は、実際の件数を10回に直した数です。10件未満は、実際の回数のまま「7回中」のように出します。</p>
 
     <h2>10cm以上降った日は、前から分かっていた？</h2>
     <div class="card" id="qb"></div>
@@ -213,19 +213,19 @@ function stat(l,ns,R,days=DAYS){
 }
 const pct=(a,b)=>Math.round(a/b*100);
 const span=s=>{const a=[...s].sort();return a.length?`${md(a[0])}〜${md(a[a.length-1])}`:'なし'};
-// 10件以上は「10回中◯回」に直し、10件未満は実数のまま出す（少ない件数を大きく見せない）
-const ten=(a,b)=>b>=10?[Math.round(a/b*10),10]:[a,b];
+// 10件以上は「10回あたり◯回」に直し、10件未満は実数のまま「7回中2回」と出す（少ない件数を大きく見せない）。言い方を変えて見分ける
+const ten=(a,b)=>b>=10?[Math.round(a/b*10),10,'10回あたり']:[a,b,`${b}回中`];
 function dots(l,a,b){
   if(!b)return `<div class="r"><span class="w">${l}日前</span><span class="v">まだ無し</span></div>`;
-  const [x,n]=ten(a,b);
-  return `<div class="r"><span class="w">${l}日前</span><span class="v">${n}回中 <b>${x}</b>回</span><span class="dots" aria-hidden="true">${Array.from({length:n},(_,i)=>`<i${i<x?' class="on"':''}></i>`).join('')}</span></div>`;
+  const [x,n,w]=ten(a,b);
+  return `<div class="r"><span class="w">${l}日前</span><span class="v">${w} <b>${x}</b>回</span><span class="dots" aria-hidden="true">${Array.from({length:n},(_,i)=>`<i${i<x?' class="on"':''}></i>`).join('')}</span></div>`;
 }
 function draw(){
   $('sum').hidden=!O.size;
   const ns=names.filter(n=>ST.has(n)),R=O,S=new Map(LEADS.map(l=>[l,stat(l,ns,R)]));
   $('stns').innerHTML=[...ST].map(([n,s])=>`<li>${esc(n)}：アメダス「${esc(s.sn)}」（約${s.km}km・${s.df}m低い）</li>`).join('');
-  const m=S.get(3),q=m.hit+m.fa,[x,n]=ten(m.hit,q);
-  $('say').innerHTML=q?`3日前に「10cm以上降る」と出たら、<span style="white-space:nowrap">${n}回中<b>${x}</b>回</span>は<span style="white-space:nowrap">本当に</span>降りました。`:'3日前に「10cm以上降る」と出たことは、まだありません。';
+  const m=S.get(3),q=m.hit+m.fa,[x,,w]=ten(m.hit,q);
+  $('say').innerHTML=q?`3日前に「10cm以上降る」と出たら、<span style="white-space:nowrap">${w}<b>${x}</b>回</span>は<span style="white-space:nowrap">本当に</span>降りました。`:'3日前に「10cm以上降る」と出たことは、まだありません。';
   const ev=new Set([...S.values()].flatMap(s=>[...s.ev]));
   $('few').hidden=ev.size>=FEW_DAYS;
   $('few').textContent=`記録を始めたばかり（${span(new Set([...S.values()].flatMap(s=>[...s.days])))}）。まだ目安です。`;
