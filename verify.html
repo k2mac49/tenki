@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>予報と結果のくらべ</title>
+<!-- 過去の予報（data/history/年-月.csv）と、その日の結果を比べるページ。
+     結果＝何日先が-1の行（翌日に取ったモデルの再計算値）。実測ではないので、画面でも「モデル値」と必ず書く。
+     出すのは検証結果まで。補正した予報値は出さない（気象業務法の点から）。 -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#4f5b68,#a3b0be);--line:light-dark(#dde3ea,#2a3542);
+--hit:light-dark(#1a5fd0,#5b97f0);--fa:light-dark(#a85a00,#d98a1f);--ms:light-dark(#a8219a,#e0609a);--big:light-dark(#dbe8fd,#1f3a63);--track:light-dark(#dde3ea,#33404f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:calc(15px*var(--fs,1.25))/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.2;margin:8px 0}
+h2{font-size:calc(17px*var(--fs,1.25));line-height:1.35;margin:28px 0 8px}
+.sub{color:var(--sub);font-size:calc(13px*var(--fs,1.25))}
+button,a.btn,select{font:inherit;padding:6px 12px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;max-width:100%}
+:focus-visible{outline:3px solid var(--hit);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:light-dark(#1a5fd0,#2a63b8);color:#fff;font-weight:700}
+.seg button:focus-visible{outline-offset:-4px}
+#top{margin:16px 0 10px}
+#say{font-size:calc(22px*var(--fs,1.25));font-weight:700;line-height:1.4;margin:12px 0 8px;text-wrap:pretty}
+#say b{color:var(--hit);font-size:1.25em}
+.few{border-left:6px solid var(--fa);padding:4px 0 4px 10px;margin:10px 0 0}
+.ld{padding:12px 0;border-top:1px solid var(--line)}
+.ld:first-child{border-top:0;padding-top:0}
+.ld h3{font-size:calc(16px*var(--fs,1.25));margin:0 0 4px}
+.m{display:grid;grid-template-columns:minmax(0,420px) auto;justify-content:start;gap:0 12px;align-items:center;margin:6px 0}
+.m .q{grid-column:1/-1}
+.m .v{font-weight:700;white-space:nowrap;font-size:calc(17px*var(--fs,1.25))}
+.dots{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;max-width:420px}
+.dots i{height:calc(14px*var(--fs,1.25));border-radius:4px;background:var(--track)}
+.dots i.on{background:var(--hit)}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+#days{line-height:1.25}
+#days th,#days td{border:1px solid var(--line);padding:6px 1px;text-align:center}
+#days thead th{font-size:calc(12px*var(--fs,1.25))}
+#days th[scope=row]{font-size:calc(12.5px*var(--fs,1.25));font-weight:600}
+#days td{font-size:calc(14px*var(--fs,1.25));font-variant-numeric:tabular-nums}
+#days td.b{background:var(--big);font-weight:700}
+#days td:last-child,#days thead th:last-child{border-left:3px solid var(--ink)}
+.k{display:block;font-size:calc(15px*var(--fs,1.25));font-weight:700;min-height:1.25em}
+.hit{color:var(--hit)}.fa{color:var(--fa)}.ms{color:var(--ms)}
+.legend{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
+details{margin-top:28px}
+summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
+summary::before{content:'＋';margin-right:6px}
+[open]>summary::before{content:'−'}
+details li{margin:6px 0}
+#err{font-weight:700;color:var(--fa)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>予報と結果のくらべ</h1>
+<div class="bar">
+  <span class="seg" id="fsz" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span>
+  <a class="btn" href="map.html">地図</a><a class="btn" href="ski-board.html">降雪ボード</a>
+</div>
+<p id="err" role="status">読み込み中…</p>
+<div id="app" hidden>
+  <div class="bar" id="top">
+    <span class="seg" id="lead" role="group" aria-label="何日前の予報か"><button data-l="7">7日前</button><button data-l="5">5日前</button><button data-l="3">3日前</button><button data-l="1">1日前</button></span>
+    <select id="scope" aria-label="場所の範囲"></select>
+  </div>
+  <section class="card" aria-live="polite">
+    <div id="say"></div>
+    <div id="basis"></div>
+    <p class="few" id="few"></p>
+  </section>
+
+  <h2>何日前なら、どれだけ当たるか</h2>
+  <div class="card" id="leads"></div>
+  <p class="sub" id="same"></p>
+
+  <h2>日ごとの変化（降雪 cm）</h2>
+  <div class="bar"><select id="spot" aria-label="スキー場"></select></div>
+  <ul class="legend">
+    <li><b class="hit">◎</b> 当たり：予報も結果も10cm以上</li>
+    <li><b class="fa">▲</b> 空振り：予報だけ10cm以上</li>
+    <li><b class="ms">▼</b> 見逃し：結果だけ10cm以上</li>
+    <li class="sub">青いマス＝10cm以上／印なし＝どちらも10cm未満／−＝記録なし</li>
+  </ul>
+  <div class="card" style="padding:0;margin-top:10px;overflow:hidden"><table id="days"></table></div>
+  <button id="more" style="margin-top:10px">古い日も見る</button>
+
+  <details class="card">
+    <summary>この数字の見方と限界</summary>
+    <ul style="padding-left:1.2em">
+      <li><b>「結果」は実測ではありません。</b>翌日に取った、天気モデルの再計算値です。モデルどうしの比較なので、実際の雪に対する当たり方とは違う可能性があります。</li>
+      <li>地点数×日数で数えています。同じ寒波を多くのスキー場で数えるので、件数が多く見えても、寒波の回数は少ないことがあります。</li>
+      <li>雪の日が1日ずれただけでも、空振りと見逃しの両方に数えます。</li>
+      <li>10cmの前後では、わずかな差でも判定が分かれます（予報9.8cm・結果10.2cmは見逃し）。</li>
+      <li>「合計の量」は、多い外れと少ない外れが打ち消し合うので参考程度です。</li>
+      <li>このページは過去の検証だけで、予報の補正はしていません。</li>
+      <li>予報・結果（モデル値）のデータ：<a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>（集計は独自）</li>
+    </ul>
+  </details>
+</div>
+</main>
+<script src="common.js"></script>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LEADS=[7,5,3,1],TH=10,START=[2026,12]; // TH＝「まとまった雪」の境目（cm）。START＝記録を始めた月
+const FEW_DAYS=20;                            // 10cm以上が絡んだ日がこれより少なければ「まだ参考程度」と出す（目安として決めた値）
+const PAGE=14;                                // 日ごとの表に最初に出す行数
+let lead=3,showAll=false,F=new Map(),A=new Map(),DAYS=[],names=[];
+const pick=loadPick();
+
+// 文字の大きさ。地図・ボードと同じ設定（tenki_fs）
+let FS=1.25;try{const v=+localStorage.getItem('tenki_fs');if([1,1.25,1.5].includes(v))FS=v}catch(e){}
+function fsUI(){document.documentElement.style.setProperty('--fs',FS);for(const b of $('fsz').children)b.setAttribute('aria-pressed',+b.dataset.f===FS)}
+$('fsz').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;FS=+b.dataset.f;try{localStorage.setItem('tenki_fs',FS)}catch(_){}fsUI()});
+fsUI();
+
+const md=d=>`${+d.slice(5,7)}/${+d.slice(8)}`,wd=d=>'日月火水木金土'[new Date(d+'T00:00:00Z').getUTCDay()];
+const key=(n,d)=>n+'|'+d;
+
+// 記録開始の月から今月（日本時間）まで
+function months(){
+  const t=new Date(Date.now()+9*3600e3),end=t.getUTCFullYear()*12+t.getUTCMonth(),o=[];
+  for(let m=START[0]*12+START[1]-1;m<=end;m++)o.push(`${Math.floor(m/12)}-${String(m%12+1).padStart(2,'0')}`);
+  return o;
+}
+function parse(t){
+  const L=t.replace(/^\uFEFF/,'').split(/\r?\n/),H=L[0].split(','),c=['地点','対象日','何日先','降雪cm'].map(h=>H.indexOf(h));
+  if(c.includes(-1))throw new Error('CSVの列が想定と違います');
+  for(let i=1;i<L.length;i++){
+    if(!L[i])continue;
+    const v=L[i].split(','),s=v[c[3]];
+    if(s===''||s==null||!isFinite(+s))continue;     // 欠けた値を0cmと数えない
+    const k=key(v[c[0]],v[c[1]]),l=+v[c[2]];
+    if(l===-1)A.set(k,+s);else if(LEADS.includes(l))F.set(l+'|'+k,+s);
+  }
+}
+const judge=(p,a)=>p>=TH?(a>=TH?'hit':'fa'):(a>=TH?'ms':'');
+const MARK={hit:['◎','当たり'],fa:['▲','空振り'],ms:['▼','見逃し']};
+
+// 集計。days を渡すと、その日だけで数える
+function stat(l,ns,days=DAYS){
+  const r={n:0,hit:0,fa:0,ms:0,sp:0,sa:0,days:new Set(),ev:new Set()};
+  for(const d of days)for(const n of ns){
+    const a=A.get(key(n,d)),p=F.get(l+'|'+key(n,d));
+    if(a==null||p==null)continue;
+    r.n++;r.days.add(d);r.sp+=p;r.sa+=a;
+    const j=judge(p,a);if(j){r[j]++;r.ev.add(d)}
+  }
+  return r;
+}
+const pct=(a,b)=>Math.round(a/b*100);
+function scoped(){
+  const s=$('scope').value;
+  if(s==='all')return names;
+  if(s==='fav')return names.filter(n=>pick.fav.includes(n));
+  const set=new Set(RESORTS.filter(r=>r.ar===s).map(r=>r.n));
+  return names.filter(n=>set.has(n));
+}
+const span=s=>{const a=[...s].sort();return a.length?`${md(a[0])}〜${md(a[a.length-1])}の${a.length}日分`:'0日分'};
+function volume(r){
+  if(!r.sa)return '';
+  const x=Math.round((r.sp/r.sa-1)*20)/2;           // 0.5割きざみ
+  return x===0?'結果とほぼ同じ':`約${Math.abs(x)}割${x>0?'多め':'少なめ'}`;
+}
+function row(q,a,b){
+  if(!b)return `<div class="m"><span class="q">${q}</span><span class="sub">該当なし（10cm以上が0件）</span></div>`;
+  const k=Math.round(a/b*10);
+  return `<div class="m"><span class="q">${q}</span><span class="dots" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i${i<k?' class="on"':''}></i>`).join('')}</span><span class="v">${pct(a,b)}%</span><span class="q sub">${b}件中${a}件</span></div>`;
+}
+function draw(){
+  for(const b of $('lead').children)b.setAttribute('aria-pressed',+b.dataset.l===lead);
+  const ns=scoped(),r=stat(lead,ns),fc=r.hit+r.fa;
+  $('say').innerHTML=fc?`${lead}日前の<span style="white-space:nowrap">「10cm以上」は、</span><br>10回中<b>${Math.round(r.hit/fc*10)}</b>回 当たり`:`${lead}日前の「10cm以上」は、まだ記録がありません`;
+  $('basis').innerHTML=`${fc?`${fc}件中${r.hit}件（${pct(r.hit,fc)}%）<br>`:''}<span class="sub">${ns.length}地点・${span(r.days)}<br>結果はモデル値（実測ではない仮の答え）</span>`;
+  $('few').hidden=r.ev.size>=FEW_DAYS;
+  $('few').innerHTML=`<b>まだ参考程度です。</b>予報か結果が10cm以上だった日は${r.ev.size}日だけ。寒波ひとつで数字が大きく動きます。`;
+  $('leads').innerHTML=LEADS.map(l=>{const s=stat(l,ns);
+    return `<div class="ld"><h3>${l}日前の予報</h3>${row('「10cm以上」と出て、当たった',s.hit,s.hit+s.fa)}${row('10cm以上降った日を、予報できていた',s.hit,s.hit+s.ms)}<div class="sub">${span(s.days)}${volume(s)?`／合計の量：${volume(s)}`:''}</div></div>`}).join('');
+  // 何日前かで対象の日数が違う（7日前は記録開始から7日たたないと無い）ので、日をそろえた率も添える
+  const per=LEADS.map(l=>stat(l,ns).days),com=DAYS.filter(d=>per.every(s=>s.has(d)));
+  $('same').innerHTML=LEADS.some(l=>{const s=stat(l,ns,com);return s.hit+s.fa})?`<b>日をそろえて比べると</b>（${span(com)}）<br>「10cm以上」の当たり：${LEADS.map(l=>{const s=stat(l,ns,com),b=s.hit+s.fa;return `<span style="white-space:nowrap">${l}日前 ${b?pct(s.hit,b)+'%':'該当なし'}</span>`}).join('／')}<br>上の表は予報ごとに日数が違うため、差がそのまま実力差とは限りません。`:'';
+}
+function drawDays(){
+  const n=$('spot').value,ds=DAYS.filter(d=>A.has(key(n,d))&&LEADS.some(l=>F.has(l+'|'+key(n,d)))).reverse();
+  const cut=showAll?ds:ds.slice(0,PAGE);
+  $('more').hidden=cut.length===ds.length;
+  $('days').innerHTML=`<thead><tr><th scope="col">日</th>${LEADS.map(l=>`<th scope="col">${l}日前</th>`).join('')}<th scope="col">結果<br>モデル</th></tr></thead><tbody>`+
+    cut.map(d=>{const a=A.get(key(n,d));
+      return `<tr><th scope="row">${md(d)}<br>${wd(d)}</th>`+LEADS.map(l=>{const p=F.get(l+'|'+key(n,d));if(p==null)return '<td><span aria-label="記録なし">−</span></td>';
+        const j=judge(p,a);return `<td${p>=TH?' class="b"':''}>${p}${j?`<span class="k ${j}" role="img" aria-label="${MARK[j][1]}">${MARK[j][0]}</span>`:''}</td>`}).join('')+
+        `<td${a>=TH?' class="b"':''}>${a}</td></tr>`}).join('')+'</tbody>';
+}
+(async()=>{
+  try{
+    const miss=[];
+    const T=await Promise.all(months().map(async m=>{
+      const q=await fetch(`data/history/${m}.csv`,{cache:'no-cache'});
+      if(q.ok)return q.text();
+      if(q.status!==404)miss.push(m);                // 404＝その月の記録がまだ無い
+      return '';
+    }));
+    T.filter(Boolean).forEach(parse);
+    const have=new Set([...A.keys()].map(k=>k.split('|')[0]));
+    names=RESORTS.map(r=>r.n).filter(n=>have.has(n));
+    DAYS=[...new Set([...A.keys()].map(k=>k.split('|')[1]))].sort();
+    if(!DAYS.length)throw new Error('比べられる記録がまだありません');
+    const fav=names.filter(n=>pick.fav.includes(n)).length;
+    $('scope').innerHTML=`<option value="all">全${names.length}地点</option>${fav?`<option value="fav">☆の${fav}地点</option>`:''}`+AREAS.map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
+    $('spot').innerHTML=AREAS.map(([k,v])=>`<optgroup label="${esc(v)}">${RESORTS.filter(r=>r.ar===k&&have.has(r.n)).map(r=>`<option${r.n===pick.focus?' selected':''}>${esc(r.n)}</option>`).join('')}</optgroup>`).join('');
+    $('app').hidden=false;$('err').textContent=miss.length?`${miss.join('、')} の記録を読めませんでした。残りの月だけで集計しています。`:'';
+    $('err').hidden=!miss.length;
+    draw();drawDays();
+  }catch(e){
+    $('err').textContent='記録を読めませんでした。'+(location.protocol==='file:'?'ファイルを直接開くと読めません。サイト上で開いてください。':`通信を確かめて、開き直してください。（${e.message}）`);
+  }
+})();
+$('lead').addEventListener('click',e=>{const b=e.target.closest('button');if(b){lead=+b.dataset.l;draw()}});
+$('scope').addEventListener('change',draw);
+$('spot').addEventListener('change',()=>{showAll=false;drawDays()});
+$('more').addEventListener('click',()=>{showAll=true;drawDays()});
+</script>
+</body>
+</html>
