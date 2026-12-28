@@ -53,6 +53,7 @@ jobs:
 
       # 予報の答え合わせ用（verify.html）。Open-Meteo は使わない。昨日の分を記録済みなら何も取りに行かない
       - name: アメダスの実測を記録
+        timeout-minutes: 3   # 気象庁が応答しないときに、予報の更新まで遅らせない（取れなかった日は次の回に取り直す）
         continue-on-error: true
         run: node tools/fetch-amedas.js data/amedas
 
