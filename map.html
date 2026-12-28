@@ -120,6 +120,12 @@ details{margin-top:28px}
 #nows,.sl,.legend,.chk label{font-size:calc(13px*var(--fs,1))}
 .num,#days{font-size:calc(11px*var(--fs,1))}
 .num{height:calc(16px*var(--fs,1))}#days{height:calc(18px*var(--fs,1))}
+/* 画面の下にいつも出す、地図と降雪ボードの切替。両方のページで同じ場所・同じ形にし、今いるほうを塗る（上のボタンに紛れて戻り方が分からなかったため） */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;gap:8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--line);box-shadow:0 -4px 14px rgb(0 0 0/.14)}
+#nav>*{flex:1 1 0;max-width:300px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;border:2px solid rgb(var(--snow));font-size:min(calc(16px*var(--fs,1)),5.4vw,22px);font-weight:700;white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card)}
+#nav>[aria-current]{background:rgb(var(--snow));color:#fff}
+#nav a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -132,7 +138,6 @@ details{margin-top:28px}
   </div>
   <div class="hb">
     <a class="btn" href="map-eva.html">Eva表示</a><a class="btn" href="map-rpg.html">RPG表示</a><!-- 別の見た目のページへ（tools/make-themes.js が作る。そのページでは自分のボタンが「通常表示」になる） -->
-    <a class="btn" href="ski-board.html">降雪ボードへ</a>
     <button id="reload">再取得</button>
   </div>
 </div>
@@ -247,6 +252,7 @@ details{margin-top:28px}
 </ul>
 </details>
 </main>
+<nav id="nav" aria-label="ページの切替"><span aria-current="page">🗾 地図</span><a href="ski-board.html">⛷️ 降雪ボード</a></nav>
 
 <script src="common.js"></script>
 <script src="coast.js"></script>
@@ -733,7 +739,7 @@ addEventListener('resize',()=>{if(innerWidth!==VW0){VW0=innerWidth;VH0=innerHeig
 function FA(){const w=document.getElementById('map').clientWidth||Math.min(innerWidth,760);
   if(innerWidth<=600){
     if(TOP0==null&&document.getElementById('find').textContent)TOP0=document.getElementById('wrap').getBoundingClientRect().top+scrollY;
-    return Math.max(.8,Math.min(1.2,(VH0-(TOP0??330)-10)/w))}
+    return Math.max(.75,Math.min(1.2,(VH0-(TOP0??330)-10-document.getElementById('nav').offsetHeight)/w))} // 下の切替に隠れないよう、その高さも引く
   return Math.max(.6,Math.min(1.2,VH0*.68/w))}
 // 地域の範囲が枠にちょうど収まる見え方（横で決まるか縦で決まるかの大きいほう）
 function regView(k){const r=k==='as'?WIDE:REGIONS[k],lat=(r.s+r.n)/2,c=Math.cos(lat*Math.PI/180);

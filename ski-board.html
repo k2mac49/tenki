@@ -47,6 +47,12 @@ span.rain{color:var(--mkrain)}
 .sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 #err{color:var(--acc);font-weight:600}
 details{margin-top:28px}
+/* 画面の下にいつも出す、地図と降雪ボードの切替。両方のページで同じ場所・同じ形にし、今いるほうを塗る（上のボタンに紛れて戻り方が分からなかったため） */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;gap:8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--line);box-shadow:0 -4px 14px rgb(0 0 0/.14)}
+#nav>*{flex:1 1 0;max-width:300px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;border:2px solid rgb(var(--snow));font-size:min(calc(16px*var(--fs,1)),5.4vw,22px);font-weight:700;white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card)}
+#nav>[aria-current]{background:rgb(var(--snow));color:#fff}
+#nav a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* 表の切替（降雪／降水／積雪） */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;vertical-align:middle}
@@ -84,7 +90,6 @@ details{margin-top:28px}
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="btn" href="ski-board-eva.html">Eva表示</a><a class="btn" href="ski-board-rpg.html">RPG表示</a><!-- 別の見た目のページへ（tools/make-themes.js が作る。そのページでは自分のボタンが「通常表示」になる） -->
     <span class="seg" id="fsz" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span>
-    <a class="btn" href="map.html">地図で見る</a>
     <button id="reload">再取得</button>
   </div>
 </div>
@@ -137,6 +142,7 @@ details{margin-top:28px}
 </ul>
 </details>
 </main>
+<nav id="nav" aria-label="ページの切替"><a href="map.html">🗾 地図</a><span aria-current="page">⛷️ 降雪ボード</span></nav>
 
 <script src="common.js"></script>
 <script>
