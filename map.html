@@ -100,7 +100,6 @@ details{margin-top:28px}
 #peek{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
 #peek .pk{font-size:calc(15px*var(--fs,1));touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #peek .pk.on{outline:3px solid rgb(var(--snow));outline-offset:1px}
-#pkh .t{display:none}@media(hover:none){#pkh .t{display:inline}#pkh .m{display:none}}
 #wfr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:8px}
 #wfr label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:calc(15px*var(--fs,1))}
 #wfr input{width:22px;height:22px;accent-color:rgb(var(--snow))}
@@ -186,8 +185,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
     <div id="wfr"><label><input type="checkbox" id="L_flow">風の流れ</label><span id="wf" class="seg" role="group" aria-label="風の高さ" hidden><button data-w="sfc">地上</button><button data-w="up">上空1500m</button></span></div>
     <div id="peek">
-      <button class="pk" data-pop="popT" aria-describedby="pkh">推移</button><button class="pk" data-pop="popL" aria-describedby="pkh">目盛り</button>
-      <span id="pkh" class="sub"><span class="m">合わせている間だけ出ます</span><span class="t">押している間だけ出ます</span></span>
+      <button class="pk" data-pop="popT">推移</button><button class="pk" data-pop="popL">目盛り</button>
     </div>
     <details id="cfg"><summary>表示の設定</summary>
     <div class="chk">
@@ -739,15 +737,16 @@ function summary(){
   if(mi<0){$('find').textContent='';return}
   const f12=fT.findIndex((v,k)=>v!=null&&v<=-12&&T[k]>=nk);
   const f6=fT.findIndex((v,k)=>v!=null&&v<=-6&&T[k]>=nk);
-  // 短く並べる：最も冷える時・−6／−12℃を割る時・まとまった雪・10日の雪の合計
-  const q=[`${nm}`,`最冷 <b>${lab(T[mi])} ${fmt(fT[mi])}℃</b>`];
-  if(f12>=0)q.push(`−12℃割れ ${lab(T[f12])}〜`);else if(f6>=0)q.push(`−6℃割れ ${lab(T[f6])}〜`);else q.push('−6℃割れなし');
+  // 短く並べる：寒気のピーク・−6／−12℃以下になる時・まとまった雪・今日から10日間の雪の合計
+  const when=t=>`${+t.slice(5,7)}/${+t.slice(8,10)}(${DOW[new Date(t.slice(0,10)+'T00:00:00').getDay()]}) ${+t.slice(11,13)}時`;
+  const q=[`${nm}`,`寒気のピーク <b>${when(T[mi])} ${fmt(fT[mi])}℃</b>`];
+  if(f12>=0)q.push(`−12℃以下は ${when(T[f12])}から`);else if(f6>=0)q.push(`−6℃以下は ${when(T[f6])}から`);else q.push('−6℃以下にはならない');
   // 雪：格子の値なので山の上より少なめに出る。「いつ」を見る目安
   if(fds().D.S){
     let tot=0;fS1.forEach((v,k)=>{if(v!=null&&T[k]>nk)tot+=v});
     const big=fS.findIndex((v,k)=>v!=null&&v>=2&&T[k]>=nk);
-    q.push(big>=0?`まとまった雪 <b>${lab(T[big])}〜</b>`:'まとまった雪なし');
-    q.push(`10日の雪 ${Math.round(tot)}cm`);
+    q.push(big>=0?`まとまった雪は <b>${when(T[big])}から</b>`:'まとまった雪はなし');
+    q.push(`今日から10日間の雪は合計${Math.round(tot)}cm`);
   }
   const s=q.join('<span class="sep"> ・ </span>');
   $('find').innerHTML=s;
@@ -884,10 +883,10 @@ function windField(ls,fill){ // fill＝風速の色も塗る
   oc.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(wcv,-FST/2,-FST/2,nx*FST,ny*FST);
   return out;
 }
-// FSP＝風1m/sあたり1秒に進む画素数（はじめ5だったが、速すぎるとの指摘で約3分の1に。2026-12-28）。FGAP＝跡を残す間隔（秒）。TL×FGAP＝跡の長さ
+// FSP＝風1m/sあたり1秒に進む画素数（はじめ5だったが、速すぎるとの指摘で1.6→1と2回落とした。2026-12-28）。FGAP＝跡を残す間隔（秒）。TL×FGAP＝跡の長さ
 // 線は粒を風に乗せて動かし、通った跡を描く。地図とは別の重ね絵にして、地図は描き直さない。
 // 見えていないとき・別の表示のときは止め、1秒30コマに抑える（電池のため）。端末が「動きを減らす」なら、止まった流線で見せる
-const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,FSP=1.6,FGAP=.09,still=matchMedia('(prefers-reduced-motion:reduce)');
+const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,FSP=1,FGAP=.14,still=matchMedia('(prefers-reduced-motion:reduce)');
 let FB=[],WF=null,PT=null,fraf=0,flast=0,fvis=true;
 new IntersectionObserver(e=>{fvis=e[e.length-1].isIntersecting;flowRun()}).observe(cv);
 document.addEventListener('visibilitychange',flowRun);still.addEventListener('change',()=>{PT=null;schedule()});
@@ -896,10 +895,10 @@ function flowSet(f){
   const dp=Math.min(2,devicePixelRatio||1),w=Math.round(W*dp),h=Math.round(H*dp);
   if(fcv.width!==w||fcv.height!==h){fcv.width=w;fcv.height=h}
   fcv.style.cssText=`left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${W}px;height:${H}px`;fx.setTransform(dp,0,0,dp,0,0);
-  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*4))}
+  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*6))}
   if(still.matches){for(let i=0;i<TL;i++)flowStep(FGAP);flowDraw()}else flowRun();
 }
-function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=4+Math.random()*4;p.g=0;p.t=[[p.x,p.y],[p.x,p.y]];return p}
+function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=6+Math.random()*5;p.g=0;p.t=[[p.x,p.y],[p.x,p.y]];return p}
 function flowStep(dt){
   const f=WF;for(const p of PT){p.a+=dt;const x=p.x/FST,y=p.y/FST,i=Math.floor(x),j=Math.floor(y);
     if(p.a>p.life||i<0||j<0||i>=f.nx-1||j>=f.ny-1||p.x>W||p.y>H){born(p);continue}
