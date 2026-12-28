@@ -248,6 +248,6 @@ for (const [k, t] of Object.entries(THEMES)) {
     ['<title>スキー降雪・寒気ボード</title>', `<title>${t.board.title}</title>`],
     ['<h1>スキー降雪・寒気ボード</h1>', t.board.h1],
     [sw('ski-board'), '<a class="btn" href="ski-board.html">通常表示</a>' + sw('ski-board', k)],
-    ['<a href="map.html">🗾 地図</a>', `<a href="map-${k}.html">🗾 地図</a>`],
+    ['<a href="map.html"><i>🗾</i>地図</a>', `<a href="map-${k}.html"><i>🗾</i>地図</a>`],
   ], t.board.css, t.board.js);
 }

@@ -124,6 +124,8 @@ details{margin-top:28px}
 #nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;gap:8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--line);box-shadow:0 -4px 14px rgb(0 0 0/.14)}
 #nav>*{flex:1 1 0;max-width:300px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;border:2px solid rgb(var(--snow));font-size:min(calc(16px*var(--fs,1)),5.4vw,22px);font-weight:700;white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card)}
 #nav>[aria-current]{background:rgb(var(--snow));color:#fff}
+@media(max-width:600px){#nav{gap:6px}#nav i{display:none}#nav>*{font-size:min(calc(16px*var(--fs,1)),4.9vw)}} /* 狭い画面は絵を省き、3つでも字を大きく保つ */
+#nav i{font-style:normal}
 #nav a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -252,7 +254,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 </ul>
 </details>
 </main>
-<nav id="nav" aria-label="ページの切替"><span aria-current="page">🗾 地図</span><a href="ski-board.html">⛷️ 降雪ボード</a></nav>
+<nav id="nav" aria-label="ページの切替"><span aria-current="page"><i>🗾</i>地図</span><a href="ski-board.html"><i>⛷️</i>降雪ボード</a><a href="verify.html"><i>✅</i>答え合わせ</a></nav>
 
 <script src="common.js"></script>
 <script src="coast.js"></script>
