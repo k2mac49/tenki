@@ -14,7 +14,7 @@ on:
   push:
     branches: [main]
     # 履歴CSVのコミットでまた走ると、取得が二重になるので外す
-    paths-ignore: ['data/history/**', 'data/amedas/**', 'data/models/**']
+    paths-ignore: ['data/history/**', 'data/amedas/**', 'data/models/**', 'data/wdist/**']
 
 permissions:
   contents: write   # 履歴CSVのコミット
@@ -63,12 +63,18 @@ jobs:
         continue-on-error: true
         run: node tools/fetch-models.js data/models
 
+      # 気象庁の天気分布予報（明日の降雪量）。1日1回、地図の画像を約220枚読む（Open-Meteo は使わない）
+      - name: 気象庁の予報を記録
+        timeout-minutes: 4   # 取れなくても、予報の更新と公開は続ける
+        continue-on-error: true
+        run: node tools/fetch-wdist.js data/wdist
+
       - name: 履歴CSVをコミット
         run: |
-          if [ -n "$(git status --porcelain data/history data/amedas data/models)" ]; then
+          if [ -n "$(git status --porcelain data/history data/amedas data/models data/wdist)" ]; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add data/history data/amedas data/models
+            git add data/history data/amedas data/models data/wdist
             git commit -m "予報の記録 $(TZ=Asia/Tokyo date +%F)"
             # 手元からの push と行き違ったときのために、取り込んでから上げる
             git pull --rebase origin main
