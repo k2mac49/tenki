@@ -59,7 +59,12 @@ async function om(params, weight, base = OM) {
     }
     let j = null;
     try { j = await r.json(); } catch (e) { /* 本文がJSONでないときは下で扱う */ }
-    if (r.ok) return Array.isArray(j) ? j : [j];
+    if (r.ok && j) return Array.isArray(j) ? j : [j];
+    // 成功の返事なのに本文が壊れている（途中で切れた等）。空のまま先へ進めず、取り直す（2026-12-28 に ski.json で起きたとみられる）
+    if (r.ok) {
+      if (t < 2) { log(`  返事の中身が読めない。${(t + 1) * 10}秒待って取り直す`); await sleep((t + 1) * 10000); continue; }
+      throw new Error('返事の中身が読めない');
+    }
     const why = (j && j.reason) || 'HTTP ' + r.status;
     if (r.status === 429 && t < 2) { log(`  回数制限（${why}）。65秒待って取り直す`); await sleep(65000); continue; }
     throw new Error(why);
