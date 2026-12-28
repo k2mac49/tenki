@@ -66,6 +66,7 @@ const MAP = `
 @keyframes ev-blink{50%{opacity:.25}}
 #nows{font-family:var(--mono);color:var(--sub);letter-spacing:.03em}
 #nows b{color:var(--grn)}
+@media(min-width:601px){#nows{grid-template-columns:repeat(auto-fill,minmax(13em,1fr))}} /* 字の幅が広いので、風の行が枠からはみ出さない幅を取る */
 .strip{border-radius:0;border-color:#ff6a00;background:#000}
 .strip i.sel{outline-color:#fff}
 .bar{border-radius:0}
