@@ -5,10 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>答え合わせ（予報と実際の雪）</title>
 <!-- 過去の予報（data/history/年-月.csv）と、その日の結果を比べるページ。
-     結果は2種類。混ぜて数えない。
-       実測　＝気象庁アメダスの日降雪量（data/amedas/年-月.csv。tools/fetch-amedas.js が貯める）。近くに観測点がある STATIONS の場所だけ。
-       モデル値＝何日先が-1の行（翌日に取ったモデルの再計算値）。実測ではないので、画面でも必ずそう書く。観測点が無い場所の青い線だけに使う。
-     観測点は麓が多く山と標高差があるので、実測とは量（cm）の差を比べず「10cm以上降ったか」の判定だけに使う。
+     結果＝気象庁アメダスの日降雪量（data/amedas/年-月.csv。tools/fetch-amedas.js が貯める）。場所ごとに一番近い観測点を使う。
+     記録CSVの「何日先＝-1」（モデルの再計算値）は予報の仲間で、答えにならないので使わない。
+     観測点は麓が多く山と標高差があるので、件数を数えるのは条件の近い所（10km以内・標高差500m以内）だけにする。
      出すのは検証結果と、Open-Meteo の予報そのまま（折れ線の点線）。補正した予報値は出さない（気象業務法の点から）。 -->
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#4f5b68,#a3b0be);--line:light-dark(#dde3ea,#2a3542);
@@ -92,13 +91,13 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
     <div id="bands"></div></div>
     <h3>注意点</h3>
     <ul style="padding-left:1.2em">
-      <li>「実際に降った」は、近くの気象庁アメダスの1日の降雪量です。10km以内・標高差500m以内に観測点がある所だけです。ほかの所は、天気モデルが後から計算した値を青い線に使い、件数には入れません。</li>
+      <li>「実際に降った」は、一番近い気象庁アメダスの1日の降雪量です。件数に数えるのは、10km以内・標高差500m以内に観測点がある所だけです。</li>
       <li>観測点は麓が多く、山の上より雪が少なめに出がちです。予報の線のほうが高くても、そのせいかもしれません。</li>
       <li>件数は、場所の数×日数です。同じ寒波を何か所分も数えています。</li>
       <li>雪が1日ずれただけでも、件数では外れになります。グラフなら、山が横にずれて見えます。</li>
       <li>点線の「これから」は、Open-Meteo の予報をそのまま出しています。過去の外れ方に合わせた補正はしていません。</li>
     </ul>
-    <h3>数えている場所と観測点</h3>
+    <h3>件数に数えている場所と観測点</h3>
     <ul id="stns" style="padding-left:1.2em"></ul>
     <p class="note">実測：<a href="https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html" style="color:inherit">気象庁「最新の気象データ」累積降雪量</a>（https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html）を加工して作成（前日との差を1日の降雪量とした）<br>
       予報：<a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>（集計は独自）</p>
@@ -111,28 +110,19 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LEADS=[7,5,3,1],TH=10,START=[2026,12]; // TH＝「まとまった雪」の境目（cm）。START＝記録を始めた月
 const BANDS=[[0,1,'1cm未満'],[1,5,'1cm以上 5cm未満'],[5,10,'5cm以上 10cm未満'],[10,Infinity,'10cm以上']]; // 予報の数字の区切り
-// 実測で比べる場所。主要50か所のうち、降雪を測るアメダスが10km以内・標高差500m以内にある所（2026-12-28 に気象庁の観測点一覧から選んだ）。
-// [スキー場, 観測所番号, 観測点, 緯度, 経度, 標高m]
-const STATIONS=[
-  ['ルスツ','16286','喜茂別',42.793,140.948,263],
-  ['富良野','12626','富良野',43.333,142.4,173],
-  ['八甲田','31482','酸ケ湯',40.648,140.848,889],
-  ['アルツ磐梯','36276','猪苗代',37.552,140.108,519],
-  ['石打丸山','54841','湯沢',36.942,138.81,332],
-  ['野沢温泉','48031','野沢温泉',36.912,138.442,576],
-  ['白馬八方尾根','48141','白馬',36.698,137.862,701],
-  ['白馬五竜','48141','白馬',36.698,137.862,701],
-  ['栂池高原','48141','白馬',36.698,137.862,701],
-  ['菅平高原','48216','菅平',36.532,138.325,1252],
-  ['ハチ高原','63071','兎和野高原',35.432,134.583,543],
-  ['大山','69152','大山',35.393,133.537,875],
-];
-const ST=new Map(STATIONS.map(([n,id,sn,la,lo,alt])=>{
-  const r=RESORTS.find(r=>r.n===n),km=Math.hypot((r.lat-la)*111,(r.lon-lo)*111*Math.cos(r.lat*Math.PI/180));
-  return [n,{id,sn,alt,km:Math.max(1,Math.round(km)),df:r.el-alt}]}));
-// F＝予報、O＝実測、A＝モデル値（どれも「場所|日」で引く。F は頭に「何日前|」が付く）
+// 降雪を測る気象庁の観測点（スキー場から25km以内の所。観測所番号,名前,緯度,経度,標高m）。2026-12-28 に気象庁の観測点一覧から作成
+const STN='12141,美深,44.480,142.342,75;12181,名寄,44.370,142.457,93;12231,下川,44.295,142.637,142;12411,上川,43.847,142.753,327;12442,旭川,43.757,142.372,120;12471,層雲峡,43.753,142.930,548;12501,東神楽,43.670,142.447,211;12626,富良野,43.333,142.400,173;12691,幾寅,43.168,142.568,349;12746,占冠,42.978,142.395,331;14121,石狩,43.193,141.370,6;14163,札幌,43.060,141.328,17;14191,小金湯,42.963,141.217,231;14206,恵庭島松,42.927,141.565,27;15116,石狩沼田,43.815,141.927,62;15156,秩父別,43.780,141.963,51;15161,深川,43.718,142.073,54;15241,滝川,43.570,141.938,51;15251,芦別,43.520,142.190,92;15321,美唄,43.363,141.827,16;15356,岩見沢,43.212,141.785,42;15442,夕張,43.038,141.957,292;16076,余市,43.182,140.758,25;16091,小樽,43.182,141.015,25;16126,赤井川,43.083,140.820,145;16156,共和,42.980,140.603,11;16206,蘭越,42.810,140.542,38;16217,倶知安,42.900,140.757,176;16286,喜茂別,42.793,140.948,263;17482,白滝,43.865,143.153,472;21161,大滝,42.670,141.078,393;23166,森,42.067,140.588,126;23191,大沼,41.977,140.715,162;23232,函館,41.817,140.753,35;23281,高松,41.770,140.822,34;31296,五所川原,40.808,140.458,7;31312,青森,40.822,140.768,3;31366,鰺ケ沢,40.777,140.205,38;31386,青森大谷,40.733,140.688,198;31461,弘前,40.610,140.455,31;31482,酸ケ湯,40.648,140.848,889;31646,碇ケ関,40.482,140.620,137;32311,阿仁合,39.993,140.403,119;32466,角館,39.603,140.557,60;32596,横手,39.320,140.555,59;32626,矢島,39.235,140.137,48;32691,湯沢,39.187,140.463,73;33176,奥中山,40.060,141.225,431;33186,葛巻,40.040,141.457,418;33226,岩手松尾,39.952,141.065,272;33421,雫石,39.697,140.975,196;33631,湯田,39.310,140.777,250;33716,北上,39.287,141.110,63;33831,祭畤,39.012,140.865,367;34311,新川,38.303,140.637,256;34392,仙台,38.262,140.897,39;34461,白石,38.015,140.612,87;35201,櫛引,38.672,139.848,38;35216,肘折,38.608,140.163,326;35361,大井沢,38.390,139.993,442;35376,左沢,38.370,140.193,133;35426,山形,38.255,140.345,153;35552,米沢,37.912,140.143,247;36127,福島,37.758,140.470,67;36276,猪苗代,37.552,140.108,519;36361,若松,37.488,139.910,212;36536,南郷,37.265,139.537,493;36562,湯本,37.277,140.063,646;36641,田島,37.207,139.795,537;36667,白河,37.132,140.215,355;36716,桧枝岐,37.010,139.375,975;41011,那須高原,37.123,140.035,751;41116,土呂部,36.892,139.568,924;41166,奥日光,36.738,139.500,1292;42046,藤原,36.863,139.058,700;42091,みなかみ,36.773,138.965,524;42121,草津,36.617,138.592,1224;48031,野沢温泉,36.912,138.442,576;48061,信濃町,36.808,138.197,685;48066,飯山,36.875,138.375,311;48097,小谷,36.822,137.930,553;48141,白馬,36.698,137.862,701;48156,長野,36.662,138.192,418;48191,大町,36.523,137.833,783;48216,菅平,36.532,138.325,1252;48331,軽井沢,36.342,138.547,999;48491,諏訪,36.045,138.108,760;48531,開田高原,35.938,137.602,1138;49251,河口湖,35.500,138.760,860;52051,神岡,36.322,137.308,452;52081,白川,36.273,136.897,480;52146,高山,36.155,137.253,560;52221,長滝,35.923,136.832,435;52571,関ケ原,35.363,136.467,130;54616,小出,37.227,138.963,98;54651,高田,37.107,138.247,13;54661,安塚,37.107,138.457,127;54676,十日町,37.143,138.727,185;54721,能生,37.083,138.023,59;54816,関山,36.933,138.222,349;54836,津南,36.997,138.683,453;54841,湯沢,36.942,138.810,332;55102,富山,36.708,137.202,9;55151,秋ヶ島,36.648,137.187,24;55267,猪谷,36.473,137.237,214;56286,白山河内,36.397,136.620,136;57121,大野,35.972,136.497,182;57176,九頭竜,35.908,136.668,437;57317,小浜,35.483,135.782,12;60026,柳ケ瀬,35.582,136.188,202;60051,今津,35.412,136.028,97;60102,米原,35.383,136.343,147;63016,香住,35.625,134.627,7;63051,豊岡,35.535,134.822,3;63071,兎和野高原,35.432,134.583,543;66046,上長田,35.297,133.725,434;66136,今岡,35.098,134.325,210;67016,高野,35.033,132.902,556;67136,八幡,34.708,132.173,773;67151,大朝,34.768,132.463,397;68276,横田,35.173,133.103,370;68401,瑞穂,34.853,132.530,328;68431,弥栄,34.777,132.108,382;69076,米子,35.433,133.338,7;69101,倉吉,35.473,133.838,8;69152,大山,35.393,133.537,875;69246,智頭,35.263,134.240,183;86157,南阿蘇,32.832,131.013,394'
+  .split(';').map(l=>{const v=l.split(',');return {id:v[0],sn:v[1],la:+v[2],lo:+v[3],alt:+v[4]}});
+const FAR=25;                                 // これより遠い観測点は使わない（km）
+// スキー場 → 一番近い観測点。df＝スキー場との標高差（ローカルのスキー場は標高の記録が無いので null）。near＝条件が近く、件数に数える所
+const ST=new Map();
+for(const r of RESORTS){
+  let b=null;for(const s of STN){const km=Math.hypot((r.lat-s.la)*111,(r.lon-s.lo)*111*Math.cos(r.lat*Math.PI/180));if(km<=FAR&&(!b||km<b.km))b={...s,km}}
+  if(b){const df=r.el==null?null:r.el-b.alt;ST.set(r.n,{...b,df,near:df!=null&&b.km<=10&&df<=500})}
+}
+const kmT=v=>Math.max(1,Math.round(v));
 // G＝いちばん新しい朝の予報（今日から9日先まで。補正せずそのまま）。GD＝その予報を記録した日
-let GD='',G=new Map(),F=new Map(),O=new Map(),A=new Map(),DAYS=[],names=[];
+let GD='',G=new Map(),F=new Map(),O=new Map(),DAYS=[],names=[];
 const pick=loadPick();
 
 // 文字の大きさ。地図・ボードと同じ設定（tenki_fs）
@@ -169,18 +159,17 @@ function parse(t){
     const v=L[i].split(','),s=v[c[3]];
     if(s===''||s==null||!isFinite(+s))continue;     // 欠けた値を0cmと数えない
     const k=key(v[c[0]],v[c[1]]),l=+v[c[2]];
-    if(l===-1){A.set(k,+s);continue}
+    if(l<0)continue;                               // モデルの再計算値は使わない
     if(LEADS.includes(l))F.set(l+'|'+k,+s);
     const g=v[c[4]];if(g>GD){GD=g;G.clear()}if(g===GD)G.set(k,+s);
   }
 }
 const judge=(p,a)=>p>=TH?(a>=TH?'hit':'fa'):(a>=TH?'ms':'');
 
-// 集計。R＝答えに使う結果（O か A）。days を渡すと、その日だけで数える
-function stat(l,ns,R,days=DAYS){
+function stat(l,ns){
   const r={n:0,hit:0,fa:0,ms:0,sp:0,sa:0,days:new Set(),bands:BANDS.map(()=>[0,0])};
-  for(const d of days)for(const n of ns){
-    const a=R.get(key(n,d)),p=F.get(l+'|'+key(n,d));
+  for(const d of DAYS)for(const n of ns){
+    const a=O.get(key(n,d)),p=F.get(l+'|'+key(n,d));
     if(a==null||p==null)continue;
     r.n++;r.days.add(d);r.sp+=p;r.sa+=a;
     const b=r.bands[BANDS.findIndex(x=>p<x[1])];b[1]++;if(a>=TH)b[0]++;
@@ -192,8 +181,8 @@ const pct=(a,b)=>Math.round(a/b*100);
 const span=s=>{const a=[...s].sort();return a.length?`${md(a[0])}〜${md(a[a.length-1])}`:'なし'};
 function draw(){
   $('cntw').hidden=!O.size;
-  const ns=names.filter(n=>ST.has(n)),R=O,S=new Map(LEADS.map(l=>[l,stat(l,ns,R)]));
-  $('stns').innerHTML=[...ST].map(([n,s])=>`<li>${esc(n)}：アメダス「${esc(s.sn)}」（約${s.km}km・${s.df}m低い）</li>`).join('');
+  const ns=names.filter(n=>ST.get(n)?.near),S=new Map(LEADS.map(l=>[l,stat(l,ns)]));
+  $('stns').innerHTML=ns.map(n=>{const s=ST.get(n);return `<li>${esc(n)}：アメダス「${esc(s.sn)}」（約${kmT(s.km)}km・${s.df}m低い）</li>`}).join('');
   $('cnt').innerHTML=`<table><tr><th>予報</th><th>出て降った</th><th>降って出ていた</th></tr>${LEADS.map(l=>{const s=S.get(l);return `<tr><td>${l}日前</td><td>${s.hit+s.fa}件中${s.hit}件</td><td>${s.hit+s.ms}件中${s.hit}件</td></tr>`}).join('')}</table>`+
     `<p class="note">${ns.length}か所。期間は${LEADS.map(l=>`${l}日前が${span(S.get(l).days)}`).join('、')}。日数が違うので、何日前かによる差がそのまま実力差とは限りません。</p>`;
   $('bands').innerHTML=`<table>${BANDS.map(([,,w],i)=>{const [a,b]=S.get(1).bands[i];return `<tr><td>予報${w}</td><td>${b?`${pct(a,b)}%（${b}件中${a}件）`:'なし'}</td></tr>`}).join('')}</table>`;
@@ -202,8 +191,9 @@ function draw(){
 let ls={spot:null,lead:1,n:14,sel:null,touch:false,P:null};
 const cm=v=>v==null?'記録なし':(v>0&&v<1?'1cm未満':Math.round(v)+'cm');
 function drawLine(){
-  const n=ls.spot,st=O.size?ST.get(n):null,R=st?O:A,svg=$('lsvg');
-  const all=[...new Set([...R.keys()].filter(k=>k.startsWith(n+'|')).map(k=>k.split('|')[1]))].filter(d=>[7,5,3,1].some(l=>F.has(l+'|'+key(n,d)))).sort();
+  const n=ls.spot,st=ST.get(n),svg=$('lsvg');
+  const last=DAYS[DAYS.length-1]||'',old=d=>last?d<=last:d<GD; // これまで＝実測が出ている日まで
+  const all=[...new Set([...F.keys()].map(k=>k.split('|')).filter(k=>k[1]===n&&old(k[2])).map(k=>k[2]))].sort();
   $('lspan').hidden=all.length<=14;
   // 日が抜けても間隔が狂わないよう、暦の日で並べる
   const D=[];if(all.length){const e=Date.parse(all[all.length-1]),s=Math.max(Date.parse(all[0]),e-(ls.n-1)*864e5);for(let t=s;t<=e;t+=864e5)D.push(new Date(t).toISOString().slice(0,10))}
@@ -211,7 +201,7 @@ function drawLine(){
   const past=D.length,ge=[...G.keys()].filter(k=>k.startsWith(n+'|')).map(k=>k.split('|')[1]).sort();
   if(ge.length)for(let t=past?Date.parse(D[past-1])+864e5:Date.parse(ge[0]);t<=Date.parse(ge[ge.length-1]);t+=864e5)D.push(new Date(t).toISOString().slice(0,10));
   for(const b of $('llead').children)b.setAttribute('aria-pressed',+b.dataset.l===ls.lead);for(const b of $('lspan').children)b.setAttribute('aria-pressed',+b.dataset.n===ls.n);
-  const a=D.map(d=>R.get(key(n,d))??null),f=D.map((d,i)=>i<past||d<GD?F.get(ls.lead+'|'+key(n,d))??null:null),g=D.map((d,i)=>i>=past&&d>=GD?G.get(key(n,d))??null:null);
+  const a=D.map(d=>O.get(key(n,d))??null),f=D.map((d,i)=>i<past||d<GD?F.get(ls.lead+'|'+key(n,d))??null:null),g=D.map((d,i)=>i>=past&&d>=GD?G.get(key(n,d))??null:null);
   if(!D.length){svg.innerHTML='';$('lread').textContent='まだ記録がありません';$('lnote').textContent='';return}
   // 縦の目盛りは、何日前を切り替えても動かないよう、その場所の全部の予報と実際から決める
   const top=Math.max(20,...a.map(v=>v??0),...g.map(v=>v??0),...[7,5,3,1].flatMap(l=>D.map(d=>F.get(l+'|'+key(n,d))??0))),st5=top<=50?10:top<=100?20:50,mx=Math.ceil(top/st5)*st5;
@@ -233,15 +223,18 @@ function drawLine(){
   ls.P={D,a,f,g,past,X,Y,T,H,B,W,st};
   if(!ls.touch||!D.includes(ls.sel)){const w=i=>(a[i]??-1)+(f[i]==null?-1000:0);ls.sel=D[D.reduce((m,_,i)=>i<past&&w(i)>w(m)?i:m,0)]} // 自分で選ぶまでは、予報の記録がある中でいちばん降った日を指す
   pickDay(D.indexOf(ls.sel));
-  const nt=$('lnote');nt.className='note'+(!st||st.df>=300?' warn':'');
-  nt.innerHTML=!st?'<b>青は実測ではありません。</b>近くに観測点が無いので、天気モデルが後から計算した値です。'
-    :`青は、近くの観測点「${esc(st.sn)}」（約${st.km}km先）の実測です。${st.df>=300?`<b>スキー場より約${Math.round(st.df/10)*10}m低い所</b>なので、予報が当たっても線がずれて見えることがあります。`:st.df>=50?`スキー場より約${Math.round(st.df/10)*10}m低い所です。`:st.df<=-50?`スキー場より約${Math.round(-st.df/10)*10}m高い所です。`:'スキー場とほぼ同じ高さです。'}`;
+  // 観測点が遠い・低い（標高差が分からないときも）ときは、線がずれて見えることを先に断る
+  const nt=$('lnote'),far=!st||st.df==null||st.df>=300||st.km>10;nt.className='note'+(far?' warn':'');
+  nt.innerHTML=!st?`<b>実際の雪は出せません。</b>${FAR}km以内に、雪を測る観測点が無いためです。`
+    :`青は、一番近い観測点「${esc(st.sn)}」（約${kmT(st.km)}km先・標高${st.alt}m）の実測です。`+
+     (st.df!=null&&st.df>=50?`スキー場より<b>約${Math.round(st.df/10)*10}m低い所</b>です。`:st.df!=null&&st.df<=-50?`スキー場より約${Math.round(-st.df/10)*10}m高い所です。`:st.df!=null?'スキー場とほぼ同じ高さです。':'')+
+     (far?'場所や高さが違うので、予報が当たっても線がずれて見えることがあります。':'');
 }
 function pickDay(i){
   const p=ls.P;if(!p)return;i=Math.max(0,Math.min(p.D.length-1,i));ls.sel=p.D[i];const x=p.X(i),d=ls.sel;
   $('lcur').innerHTML=`<line x1="${x}" x2="${x}" y1="${p.T}" y2="${p.H-p.B}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>`+[[p.a[i],'--real'],[p.f[i]??p.g[i],'--fc']].map(([v,c])=>v==null?'':`<circle cx="${x}" cy="${p.Y(v)}" r="7" fill="var(${c})" stroke="var(--card)" stroke-width="2.5"/>`).join('');
   const fu=i>=p.past,off=Math.round((Date.parse(d)-Date.parse(new Date(Date.now()+9*3600e3).toISOString().slice(0,10)))/864e5); // 今日（日本時間）から何日先か
-  $('lread').innerHTML=`<span class="d">${md(d)}（${wd(d)}）${fu?`　${off<0?'':off===0?'今日':off===1?'明日':off+'日先'}`:''}</span><span><i style="background:var(--real)"></i>${p.st?'実際に降った':'モデルの計算値'}</span><b>${!fu?cm(p.a[i]):off<0?'結果待ち':'これから'}</b><span><i style="background:var(--fc)"></i>${fu&&d>=GD?`${md(GD)}朝の予報`:`${ls.lead}日前の予報`}</span><b>${cm(p.f[i]??p.g[i])}</b>`;
+  $('lread').innerHTML=`<span class="d">${md(d)}（${wd(d)}）${fu?`　${off<0?'':off===0?'今日':off===1?'明日':off+'日先'}`:''}</span><span><i style="background:var(--real)"></i>実際に降った</span><b>${!p.st?'観測点なし':!fu?cm(p.a[i]):off<0?'結果待ち':'これから'}</b><span><i style="background:var(--fc)"></i>${fu&&d>=GD?`${md(GD)}朝の予報`:`${ls.lead}日前の予報`}</span><b>${cm(p.f[i]??p.g[i])}</b>`;
 }
 {const v=$('lsvg'),at=e=>{const p=ls.P;if(!p)return;const x=(e.clientX-v.getBoundingClientRect().left)*p.W/v.getBoundingClientRect().width;let b=0;p.D.forEach((_,i)=>{if(Math.abs(p.X(i)-x)<Math.abs(p.X(b)-x))b=i});ls.touch=true;pickDay(b)};
  v.addEventListener('pointerdown',at);v.addEventListener('pointermove',at);
@@ -259,16 +252,13 @@ function pickDay(i){
       return ''});
     const ms=months(),[H,M]=await Promise.all(['history','amedas'].map(d=>Promise.all(ms.map(m=>load(d,m)))));
     H.filter(Boolean).forEach(parse);M.filter(Boolean).forEach(parseObs);
-    const have=new Set([...A.keys()].map(k=>k.split('|')[0]));
+    const have=new Set([...F.keys()].map(k=>k.split('|')[1]));
     names=RESORTS.map(r=>r.n).filter(n=>have.has(n));
-    DAYS=[...new Set([...A.keys()].map(k=>k.split('|')[1]))].sort();
-    if(!DAYS.length)throw new Error('比べられる記録がまだありません');
-    // 最初に出す場所：注目 → ☆ の順で、実測がある所を選ぶ。無ければ、観測点の高さが近い八甲田
-    ls.spot=!O.size?pick.focus:[pick.focus,...pick.fav].find(n=>ST.has(n))||'八甲田';
-    const op=n=>`<option value="${esc(n)}"${n===ls.spot?' selected':''}>${esc(n)}</option>`,obs=O.size?names.filter(n=>ST.has(n)):[];
-    $('lspot').innerHTML=(obs.length?`<optgroup label="実測とくらべる">${obs.map(op).join('')}</optgroup>`:'')+
-      AREAS.map(([k,v])=>`<optgroup label="${esc(v)}（計算値とくらべる）">${RESORTS.filter(r=>r.ar===k&&have.has(r.n)&&!obs.includes(r.n)).map(r=>op(r.n)).join('')}</optgroup>`).join('');
-    const w=[miss.length?`${[...new Set(miss)].join('、')} の記録を一部読めませんでした。読めた分だけで集計しています。`:'',O.size?'':'実測の記録を読めないので、天気モデルの計算値だけを出しています。'].join('');
+    DAYS=[...new Set([...O.keys()].map(k=>k.split('|')[1]))].sort();
+    if(!names.length)throw new Error('比べられる記録がまだありません');
+    ls.spot=have.has(pick.focus)?pick.focus:names[0]; // 最初に出す場所＝注目
+    $('lspot').innerHTML=AREAS.map(([k,v])=>`<optgroup label="${esc(v)}">${RESORTS.filter(r=>r.ar===k&&have.has(r.n)).map(r=>`<option value="${esc(r.n)}"${r.n===ls.spot?' selected':''}>${esc(r.n)}</option>`).join('')}</optgroup>`).join('');
+    const w=[miss.length?`${[...new Set(miss)].join('、')} の記録を一部読めませんでした。読めた分だけで集計しています。`:'',O.size?'':'実際の雪の記録を読めないので、予報だけを出しています。'].join('');
     $('app').hidden=false;$('err').textContent=w;$('err').hidden=!w;
     draw();drawLine();
   }catch(e){

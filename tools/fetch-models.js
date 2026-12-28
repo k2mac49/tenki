@@ -10,7 +10,7 @@ const { RESORTS } = require('../common.js');
 const DIR = process.argv[2] || 'data/models';
 const OM = process.env.OM_BASE || 'https://api.open-meteo.com/v1/forecast';
 const MODELS = [['jma_seamless', '日本'], ['ecmwf_ifs', 'ヨーロッパ'], ['gfs_seamless', 'アメリカ'], ['icon_seamless', 'ドイツ']];
-// アメダスの実測と比べられる場所（verify.html の STATIONS と同じ12か所）
+// アメダスの実測と比べられる場所（verify.html で件数に数える12か所と同じ）
 const NAMES = ['ルスツ', '富良野', '八甲田', 'アルツ磐梯', '石打丸山', '野沢温泉', '白馬八方尾根', '白馬五竜', '栂池高原', '菅平高原', 'ハチ高原', '大山'];
 const LAST = 7;  // 何日先まで残すか
 const HEAD = '取得日,地点,対象日,何日先,モデル,降雪cm(計算),降水mm';
