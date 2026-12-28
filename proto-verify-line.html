@@ -34,7 +34,7 @@ select,.seg button{font:inherit;min-height:44px;color:var(--ink);background:var(
 <main>
 <section id="lc">
   <h2>予報と実際の雪</h2>
-  <p class="how">2本の線が重なっているほど、当たり。</p>
+  <p class="how">線が重なっているほど、当たり。点線は、これからの予報。</p>
   <div class="row"><select id="lspot" aria-label="スキー場"></select>
     <span class="seg" id="llead" role="group" aria-label="何日前の予報か"><button data-l="7">7日前</button><button data-l="5">5日前</button><button data-l="3">3日前</button><button data-l="1">1日前</button></span>
     <span class="seg" id="lspan" role="group" aria-label="期間" hidden><button data-n="14">2週間</button><button data-n="31">1か月</button></span></div>
@@ -62,9 +62,10 @@ const STATIONS=[
 const ST=new Map(STATIONS.map(([n,id,sn,la,lo,alt])=>{const r=RESORTS.find(r=>r.n===n);return [n,{id,sn,df:r.el-alt}]}));
 let FS=1.25;try{const v=+localStorage.getItem('tenki_fs');if([1,1.25,1.5].includes(v))FS=v}catch(e){}
 document.documentElement.style.setProperty('--fs',FS);
-const F=new Map(),O=new Map(),A=new Map(),key=(n,d)=>n+'|'+d;
+// G＝いちばん新しい朝の予報（今日から9日先まで）。GD＝その予報を記録した日
+let GD='';const G=new Map(),F=new Map(),O=new Map(),A=new Map(),key=(n,d)=>n+'|'+d;
 const cols=(L,ns)=>{const h=L[0].split(',');return ns.map(n=>h.indexOf(n))},lines=t=>t.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
-function parse(t){const L=lines(t),c=cols(L,['地点','対象日','何日先','降雪cm']);for(const l of L.slice(1)){const v=l.split(','),s=v[c[3]];if(s===''||!isFinite(+s))continue;const k=key(v[c[0]],v[c[1]]),q=+v[c[2]];if(q===-1)A.set(k,+s);else F.set(q+'|'+k,+s)}}
+function parse(t){const L=lines(t),c=cols(L,['地点','対象日','何日先','降雪cm','取得日']);for(const l of L.slice(1)){const v=l.split(','),s=v[c[3]];if(s===''||!isFinite(+s))continue;const k=key(v[c[0]],v[c[1]]),q=+v[c[2]];if(q===-1)A.set(k,+s);else{F.set(q+'|'+k,+s);const g=v[c[4]];if(g>GD){GD=g;G.clear()}if(g===GD)G.set(k,+s)}}}
 function parseObs(t){const L=lines(t),c=cols(L,['日付','観測所番号','降雪cm']);for(const l of L.slice(1)){const v=l.split(',');if(v[c[2]]===''||!isFinite(+v[c[2]]))continue;for(const [n,s] of ST)if(s.id===v[c[1]])O.set(key(n,v[c[0]]),+v[c[2]])}}
 
 // ---------- 折れ線（ここから組み込む） ----------
@@ -76,25 +77,29 @@ function drawLine(){
   $('lspan').hidden=all.length<=14;
   // 日が抜けても間隔が狂わないよう、暦の日で並べる
   const D=[];if(all.length){const e=Date.parse(all[all.length-1]),s=Math.max(Date.parse(all[0]),e-(ls.n-1)*864e5);for(let t=s;t<=e;t+=864e5)D.push(new Date(t).toISOString().slice(0,10))}
+  const past=D.length;for(const d of [...G.keys()].filter(k=>k.startsWith(n+'|')).map(k=>k.split('|')[1]).sort())if(!D.length||d>D[D.length-1])D.push(d); // 結果がまだ無い日＝これから
   for(const b of $('llead').children)b.setAttribute('aria-pressed',+b.dataset.l===ls.lead);for(const b of $('lspan').children)b.setAttribute('aria-pressed',+b.dataset.n===ls.n);
-  const a=D.map(d=>R.get(key(n,d))??null),f=D.map(d=>F.get(ls.lead+'|'+key(n,d))??null);
+  const a=D.map(d=>R.get(key(n,d))??null),f=D.map((d,i)=>i<past?F.get(ls.lead+'|'+key(n,d))??null:null),g=D.map((d,i)=>i>=past?G.get(key(n,d))??null:null);
   if(!D.length){svg.innerHTML='';$('lread').textContent='まだ記録がありません';$('lnote').textContent='';return}
   // 縦の目盛りは、何日前を切り替えても動かないよう、その場所の全部の予報と実際から決める
-  const top=Math.max(20,...a.map(v=>v??0),...[7,5,3,1].flatMap(l=>D.map(d=>F.get(l+'|'+key(n,d))??0))),st5=top<=50?10:top<=100?20:50,mx=Math.ceil(top/st5)*st5;
+  const top=Math.max(20,...a.map(v=>v??0),...g.map(v=>v??0),...[7,5,3,1].flatMap(l=>D.map(d=>F.get(l+'|'+key(n,d))??0))),st5=top<=50?10:top<=100?20:50,mx=Math.ceil(top/st5)*st5;
   const W=svg.clientWidth||330,z=Math.round(13*FS),H=Math.round(Math.min(340,Math.max(230,W*.62))+z),L=Math.round(z*2.1),r=14,T=Math.round(z*1.6),B=Math.round(z*1.9);
   const X=i=>D.length<2?(L+W-r)/2:L+6+(W-r-L-6)*i/(D.length-1),Y=v=>T+(H-T-B)*(1-v/mx);
   let s=`<text x="${L-6}" y="${z}" text-anchor="end" font-size="${z}" fill="var(--sub)">cm</text>`;
   for(let v=0;v<=mx;v+=st5)s+=`<line x1="${L}" x2="${W-r+6}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+z*.35}" text-anchor="end" font-size="${z}" fill="var(--sub)">${v}</text>`;
+  // これから：地を少し変え、境目に「今日」の線
+  if(past<D.length){const x=past?(X(past-1)+X(past))/2:L;s=`<rect x="${x}" y="${T}" width="${W-r+6-x}" height="${H-T-B}" fill="var(--fc)" opacity=".09"/>`+s+`<line x1="${x}" x2="${x}" y1="${T-4}" y2="${H-B}" stroke="var(--sub)" stroke-width="1.5"/><text x="${x+6}" y="${z}" font-size="${z}" font-weight="700" fill="var(--ink)">これから</text><text x="${x-6}" y="${z}" text-anchor="end" font-size="${z}" fill="var(--sub)">これまで</text>`}
   const step=Math.max(1,Math.ceil(z*3.6/((W-r-L-6)/Math.max(1,D.length-1))));
   for(let i=D.length-1;i>=0;i-=step){const x=X(i);if(x<L+z)break;s+=`<text x="${i===D.length-1?W-2:x}" y="${H-5}" text-anchor="${i===D.length-1?'end':'middle'}" font-size="${z}" fill="var(--sub)">${dl(D[i])}</text>`}
   // 記録の無い日で線を切る（0cmに見せない）
   const runs=V=>{const o=[];let c=null;V.forEach((v,i)=>{if(v==null){c=null;return}if(!c)o.push(c=[]);c.push([X(i),Y(v)])});return o},pt=q=>q.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
   for(const q of runs(a))s+=`<polygon points="${q[0][0]},${Y(0)} ${pt(q)} ${q[q.length-1][0]},${Y(0)}" fill="var(--real)" opacity=".18"/><polyline points="${pt(q)}" fill="none" stroke="var(--real)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
   for(const q of runs(f))s+=`<polyline points="${pt(q)}" fill="none" stroke="var(--fc)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`+q.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${D.length>16?3:4.5}" fill="var(--fc)" stroke="var(--card)" stroke-width="${D.length>16?1:2}"/>`).join('');
+  for(const q of runs(g))s+=`<polyline points="${pt(q)}" fill="none" stroke="var(--fc)" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>`+q.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${D.length>30?2.5:4}" fill="var(--card)" stroke="var(--fc)" stroke-width="2"/>`).join('');
   s+='<g id="lcur"></g>';svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';svg.innerHTML=s;
-  svg.setAttribute('aria-label',`${n}の日ごとの降雪。実際と${ls.lead}日前の予報`);
-  ls.P={D,a,f,X,Y,T,H,B,W,st};
-  if(!ls.touch||!D.includes(ls.sel)){const w=i=>(a[i]??-1)+(f[i]==null?-1000:0);ls.sel=D[D.reduce((m,_,i)=>w(i)>w(m)?i:m,0)]} // 自分で選ぶまでは、予報の記録がある中でいちばん降った日を指す
+  svg.setAttribute('aria-label',`${n}の日ごとの降雪。実際と${ls.lead}日前の予報、これからの予報`);
+  ls.P={D,a,f,g,past,X,Y,T,H,B,W,st};
+  if(!ls.touch||!D.includes(ls.sel)){const w=i=>(a[i]??-1)+(f[i]==null?-1000:0);ls.sel=D[D.reduce((m,_,i)=>i<past&&w(i)>w(m)?i:m,0)]} // 自分で選ぶまでは、予報の記録がある中でいちばん降った日を指す
   pickDay(D.indexOf(ls.sel));
   const nt=$('lnote');nt.className='note'+(!st||st.df>=300?' warn':'');
   nt.innerHTML=!st?'<b>青は実測ではありません。</b>近くに観測点が無いので、天気モデルが後から計算した値です。'
@@ -102,8 +107,9 @@ function drawLine(){
 }
 function pickDay(i){
   const p=ls.P;if(!p)return;i=Math.max(0,Math.min(p.D.length-1,i));ls.sel=p.D[i];const x=p.X(i),d=ls.sel;
-  $('lcur').innerHTML=`<line x1="${x}" x2="${x}" y1="${p.T}" y2="${p.H-p.B}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>`+[[p.a[i],'--real'],[p.f[i],'--fc']].map(([v,c])=>v==null?'':`<circle cx="${x}" cy="${p.Y(v)}" r="7" fill="var(${c})" stroke="var(--card)" stroke-width="2.5"/>`).join('');
-  $('lread').innerHTML=`<span class="d">${dl(d)}（${dw(d)}）</span><span><i style="background:var(--real)"></i>${p.st?'実際に降った':'モデルの計算値'}</span><b>${cm(p.a[i])}</b><span><i style="background:var(--fc)"></i>${ls.lead}日前の予報</span><b>${cm(p.f[i])}</b>`;
+  $('lcur').innerHTML=`<line x1="${x}" x2="${x}" y1="${p.T}" y2="${p.H-p.B}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>`+[[p.a[i],'--real'],[p.f[i]??p.g[i],'--fc']].map(([v,c])=>v==null?'':`<circle cx="${x}" cy="${p.Y(v)}" r="7" fill="var(${c})" stroke="var(--card)" stroke-width="2.5"/>`).join('');
+const fu=i>=p.past,off=Math.round((Date.parse(d)-Date.parse(new Date(Date.now()+9*3600e3).toISOString().slice(0,10)))/864e5); // 今日（日本時間）から何日先か
+  $('lread').innerHTML=`<span class="d">${dl(d)}（${dw(d)}）${fu?`　${off<0?'':off===0?'今日':off===1?'明日':off+'日先'}`:''}</span><span><i style="background:var(--real)"></i>${p.st?'実際に降った':'モデルの計算値'}</span><b>${fu?'これから':cm(p.a[i])}</b><span><i style="background:var(--fc)"></i>${fu?`${dl(GD)}朝の予報`:`${ls.lead}日前の予報`}</span><b>${cm(fu?p.g[i]:p.f[i])}</b>`;
 }
 {const v=$('lsvg'),at=e=>{const p=ls.P;if(!p)return;const x=(e.clientX-v.getBoundingClientRect().left)*p.W/v.getBoundingClientRect().width;let b=0;p.D.forEach((_,i)=>{if(Math.abs(p.X(i)-x)<Math.abs(p.X(b)-x))b=i});ls.touch=true;pickDay(b)};
  v.addEventListener('pointerdown',at);v.addEventListener('pointermove',at);
