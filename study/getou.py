@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # 式の係数：定数・√降水mm・平均気温・0℃を超えた分・√降水×気温÷10。a＝1日先用、b＝3日先用
 SPOT = {
-    '夏油': dict(rec='夏油高原', at=(39.218, 140.865, 900), foot='湯田', a10=(-3.262, .973, .019, -.788, -1.054), b10=(-2.87, .871, -.063, -.692, -.623), a20=(-4.723, .856, -.133, -1.31, -.371), b20=(-4.246, .816, -.135, -1.209, -.247)),
+    '夏油': dict(rec='夏油高原', at=(39.2355, 140.897, 900), foot='湯田', a10=(-3.262, .973, .019, -.788, -1.054), b10=(-2.87, .871, -.063, -.692, -.623), a20=(-4.723, .856, -.133, -1.31, -.371), b20=(-4.246, .816, -.135, -1.209, -.247)),
     '安比': dict(rec='安比高原', at=(39.99, 140.97, 900), foot='岩手松尾', a10=(-4.033, 1.069, .116, -.834, -1.13), b10=(-3.888, 1.091, .017, -.956, -.438), a20=(-6.459, 1.174, .002, -.835, -.543), b20=(-6.076, 1.194, -.053, -1.195, -.121)),
     '下倉': dict(rec='八幡平リゾート 下倉', at=(39.899, 140.957, 605), foot='岩手松尾', a10=(-4.0, 1.077, .11, -.851, -1.079), b10=(-3.873, 1.088, .012, -.921, -.438), a20=(-6.349, 1.156, -.033, -.85, -.451), b20=(-5.969, 1.168, -.071, -1.172, -.111)),
 }
@@ -28,13 +28,22 @@ def chance(s, cm, n, P, T):
     a, b = min(TOP[cm][0], prob(s[f'a{cm}'], P, T)), min(TOP[cm][1], prob(s[f'b{cm}'], P, T))
     p = a if n <= 1 else (a + b) / 2 if n == 2 else b
     return round(min(p, TOP[cm][1] * LATE.get(n, 9)) * 20) / 20
-# 突風：予報の最大値は、実際より大きく出る。周りの4観測点・約820日の「予報（2モデルの平均）→ 実測の平均」でならす
-# 予報20m以上の日でも実測の平均は13m、10日に1日の強い日で16〜18m。麓の観測点の実績なので、尾根ではもっと強いことがある
-GUST = ((0, 6), (6, 7.1), (10, 9.7), (14, 11.1), (18, 13.1), (40, 14))
-def gust(v):
-    for (a, x), (b, y) in zip(GUST, GUST[1:]):
-        if v <= b: return x + (y - x) * (v - a) / (b - a)
-    return GUST[-1][1]
+# 風の当たり方：国土地理院の標高データで、ゲレンデの上・中から風上を見上げた角度（北から時計回りに22.5度ごと、5kmまで。150mずつずらした9点の中央値）
+#   大きいほど風上の山が高く、陰になる。5度以下を「当たる」とした（この境目は仮。上の点は尾根のすぐ脇で、少しずらすと10度以上変わる）
+#   麓の16観測点・10冬で試すと、この角度では突風の強弱を説明できなかった。だから突風のm/sは作らず、向きと理由だけに使う
+HILL = {
+    '夏油': dict(上=(0, -5, -5, -4, -7, -6, -4, 0, 1, 1, 4, 4, 3, 2, -2, -2), 中=(6, -2, 0, -1, -5, -4, -1, 4, 8, 14, 20, 22, 19, 18, 16, 12)),
+    '安比': dict(上=(-8, -9, -8, -9, -10, -9, -6, -2, 1, 7, 11, 6, 2, -3, -4, -5), 中=(-4, -4, -3, -4, -4, -4, 2, 8, 14, 19, 14, 10, 3, 1, 0, -1)),
+    '下倉': dict(上=(-1, -2, -6, -7, -6, -3, 2, 3, 2, 10, 11, 8, 5, 2, 1, 3), 中=(3, -1, -4, -5, -3, 0, 5, 5, 6, 4, 12, 18, 18, 21, 15, 8)),
+}
+DIR = '北 北北東 北東 東北東 東 東南東 南東 南南東 南 南南西 南西 西南西 西 西北西 北西 北北西'.split()
+def hits(name, az):
+    i = round(az / 22.5) % 16; u, m = (HILL[name][k][i] <= 5 for k in '上中')
+    return '上も中も' if u and m else '上だけ' if u else '中だけ' if m else '山の陰'
+def wind(H, k):     # リフトの動く8〜17時で一番強い、上空1400mほど（850hPa）の風。強さと向き
+    for m in ('best_match', 'gfs_seamless'):
+        v = [(s, a) for t, s, a in zip(H['time'], H[f'wind_speed_850hPa_{m}'], H[f'wind_direction_850hPa_{m}']) if t[:10] == k and 8 <= int(t[11:13]) <= 17 and None not in (s, a)]
+        if len(v) == 10: return max(v)
 mark = lambda p: '◎' if p >= .55 else '○' if p >= .4 else '△' if p >= .25 else '×'
 
 now = datetime.now(timezone(timedelta(hours=9))); today = now.date()
@@ -42,7 +51,7 @@ API = os.environ.get('OM_TEST', 'https://previous-runs-api.open-meteo.com/v1/for
 def call():
     q = ''.join(f'&{k}=' + ','.join(str(s['at'][i]) for s in SPOT.values()) for i, k in enumerate(('latitude', 'longitude', 'elevation')))
     for i in range(4):                                  # 回数制限（429）などは、待って取り直す
-        try: return [x['hourly'] for x in json.load(urllib.request.urlopen(API + q + '&models=jma_seamless,gfs_seamless,best_match&hourly=precipitation,temperature_2m,snowfall,wind_gusts_10m', timeout=90))]
+        try: return [x['hourly'] for x in json.load(urllib.request.urlopen(API + q + '&models=jma_seamless,gfs_seamless,best_match&hourly=precipitation,temperature_2m,snowfall,wind_speed_850hPa,wind_direction_850hPa', timeout=90))]
         except Exception as e:
             print(f'取れない（{e}）'); time.sleep(0 if 'OM_TEST' in os.environ else 25)
 def days(H, k, f):                                      # 24時間そろった日だけ
@@ -60,24 +69,25 @@ else:
             if r['取得日'] > rec: rec, G = r['取得日'], {}
             G[r['地点'], r['対象日']] = r
     print(f'予報を取れないので、{rec} 朝の記録で代用（精度は落ちる）')
-print('突風＝予報を、過去の実測にならした1日の最大の目安。元の予報＝サイトに出ている計算の雪')
+print('上空の風＝高さ1400mほど、8〜17時で一番強い時。ゲレンデの風速ではない。元の予報＝サイトに出ている計算の雪')
 ROWS = {k: [] for k in SPOT}
 for i, (name, s) in enumerate(SPOT.items()):
-    print(f"\n【{name}】標高{s['at'][2]}m\n日付 | 10cm以上 | 20cm以上 | 元の予報cm | 降水mm | 平均気温 | 突風m/s（ならす前の予報）")
-    if J: D = {(v, m): days(J[i], f'{v}_{m}', f) for v, f in (('precipitation', sum), ('temperature_2m', mean), ('snowfall', sum), ('wind_gusts_10m', max)) for m in ('jma_seamless', 'gfs_seamless', 'best_match')}
+    print(f"\n【{name}】標高{s['at'][2]}m\n日付 | 10cm以上 | 20cm以上 | 元の予報cm | 降水mm | 平均気温 | 上空の風 | ゲレンデの当たる所")
+    if J: D = {(v, m): days(J[i], f'{v}_{m}', f) for v, f in (('precipitation', sum), ('temperature_2m', mean), ('snowfall', sum)) for m in ('jma_seamless', 'gfs_seamless', 'best_match')}
     for n in range(1, 8):
         d = today + timedelta(n); k = d.isoformat()
         if J:
             P, Q, T, S = [D[x].get(k) for x in (('precipitation', 'jma_seamless'), ('precipitation', 'gfs_seamless'), ('temperature_2m', 'jma_seamless'), ('snowfall', 'best_match'))]
             # 2日先からは「日本とアメリカの平均」。過去2冬の3日前の採点で一番良かった（2日先・4日先からは未確認）
             if n >= 2 and P is not None and Q is not None: P = (P + Q * US) / 2
-            g = [x for x in (D['wind_gusts_10m', m].get(k) for m in ('best_match', 'gfs_seamless')) if x is not None]
+            g = wind(J[i], k)
         else:
-            r = G.get((s['rec'], k)); P, T, S, g = (float(r['降水mm']) / (1.17 if n >= 3 else 1), (float(r['最高気温']) + float(r['最低気温'])) / 2, float(r['降雪cm']), [float(r['最大突風m/s'])]) if r else (None,) * 4
-        if None in (P, T, S) or not g: print(f'{d.month}/{d.day} 取れず'); continue
+            r = G.get((s['rec'], k)); P, T, S = (float(r['降水mm']) / (1.17 if n >= 3 else 1), (float(r['最高気温']) + float(r['最低気温'])) / 2, float(r['降雪cm'])) if r else (None,) * 3; g = None
+        if None in (P, T, S): print(f'{d.month}/{d.day} 取れず'); continue
         p, q = chance(s, 10, n, P, T), chance(s, 20, n, P, T)
-        print(f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) | {mark(p)} {'目安' if n > 3 else ''}{p * 100:.0f}% | {q * 100:.0f}% | {S:.0f} | {P:.0f} | {T:.0f}℃ | {gust(mean(g)):.0f}（{min(g):.0f}〜{max(g):.0f}）")
-        ROWS[name].append(dict(d=f'{d.month}/{d.day}', w='月火水木金土日'[d.weekday()], n=n, p=round(p * 100), q=round(q * 100), s=round(S), t=round(T), g=round(gust(mean(g)))))
+        v, h = (f'{DIR[round(g[1] / 22.5) % 16]} {g[0]:.0f}m', hits(name, g[1])) if g else ('－', '－')
+        print(f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) | {mark(p)} {'目安' if n > 3 else ''}{p * 100:.0f}% | {q * 100:.0f}% | {S:.0f} | {P:.0f} | {T:.0f}℃ | {v} | {h}")
+        ROWS[name].append(dict(d=f'{d.month}/{d.day}', w='月火水木金土日'[d.weekday()], n=n, p=round(p * 100), q=round(q * 100), s=round(S), t=round(T), v=v, h=h))
 print()
 with tempfile.TemporaryDirectory() as t:                # 気象庁の、明日の予報（そのまま）
     JMA = []

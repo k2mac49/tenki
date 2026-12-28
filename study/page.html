@@ -30,9 +30,12 @@ th{font-size:15px;color:var(--sub);font-weight:600;white-space:normal;line-heigh
 th:first-child,td:first-child{text-align:left}
 td b{font-size:23px}
 td .m{display:inline-block;width:1.2em;text-align:center;font-weight:700}
+td.w{font-size:16px;line-height:1.4}
+.why{margin:12px 0 0}
 tr.best td{background:var(--best)}
 tr.far td{color:var(--sub)}
 @media(max-width:430px){body{font-size:18px}td b{font-size:21px}th{font-size:14px}}
+@media(max-width:385px){.band{padding-left:10px;padding-right:10px}td{font-size:16px}td b{font-size:19px}td.w{font-size:15px}td .m{width:1.1em}}
 </style>
 </head>
 <body>
@@ -43,16 +46,20 @@ tr.far td{color:var(--sub)}
 <section class="band sub"><h2 style="color:var(--ink)">見方</h2>
 <p>◎55%以上　○40〜54%　△25〜39%　×25%未満</p>
 <p>元の予報は、天気サイトに出ている計算の雪です。寒い日ほど少なめに出ます。</p>
-<p>突風は、予報を過去の実測にならした1日の最大の目安です。尾根では、もっと強いことがあります。</p>
+<p>上空の風は、高さ1400mほどの風です。8時から17時で一番強い時を出しています。ゲレンデの風速ではありません。</p>
+<p>当たる所は、国土地理院の標高データで、風上に高い山があるかを見て決めました。実際の風速では確かめていない目安です。</p>
 <p>見込みの式は、標高60〜734mの観測点で試したものです。夏油と安比の900mは、その外側です。</p>
 <p>独自の計算なので、あなただけの参考にしてください。人に見せたり、共有したりしないでください。予報のもとは Open-Meteo と気象庁です。</p></section>
 <script>{
-const D=/*DATA*/null,$=i=>document.getElementById(i),mk=p=>p>=55?'◎':p>=40?'○':p>=25?'△':'×',C={'夏油':'--a','安比':'--b','下倉':'--c'},K=Object.keys(D.rows);
+const D=/*DATA*/null,$=i=>document.getElementById(i),mk=p=>p>=55?'◎':p>=40?'○':p>=25?'△':'×',C={'夏油':'--a','安比':'--b','下倉':'--c'},K=Object.keys(D.rows),WHY={
+'夏油':'兎森山と横岳を結ぶ尾根の、東側の斜面です。冬の西風は尾根がさえぎるので、中ほどから下は陰になります。上は尾根のすぐ脇なので当たります。',
+'安比':'前森山の、北から北東を向いた斜面です。西から北西には高い山がなく、上から中ほどまで風が通ります。南西の風なら、山の陰になります。',
+'下倉':'下倉山の、東を向いた斜面です。西に山があり、中ほどから下は深い陰になります。上は北西寄りの風が少し当たります。強風でもリフトが動くという話と合います。'};
 $('say').textContent=D.say;$('made').textContent=D.made+' 更新（'+D.src+'）';$('jma').textContent=D.jma?D.jma+'（'+D.pub+' 発表）':'今回は取れませんでした。';
 // 点の形も場所ごとに変える（色が分からなくても読める）：丸・四角・三角
 const dot=(k,x,y,f)=>k===K[0]?`<circle cx="${x}" cy="${y}" r="7" ${f}/>`:k===K[1]?`<rect x="${x-6.5}" y="${y-6.5}" width="13" height="13" ${f}/>`:`<path d="M${x-8} ${y+6.5}h16l-8 -14z" ${f}/>`;
 $('spots').innerHTML=K.map(k=>{const R=D.rows[k],top=Math.max(...R.filter(r=>r.n<=3).map(r=>r.p));
-  return `<section class="band"><h2><svg style="display:inline-block;width:20px;height:20px;vertical-align:-2px;margin-right:6px" viewBox="0 0 20 20" aria-hidden="true">${dot(k,10,10,`style="fill:var(${C[k]})"`)}</svg>${k} <small>標高${D.el[k]}m</small></h2><table><thead><tr><th>日</th><th>10cm<br>以上</th><th>20cm<br>以上</th><th>元の<br>予報</th><th>気温</th><th>突風</th></tr></thead><tbody>${R.map(r=>`<tr class="${r.n<=3&&r.p===top&&r.p>=40?'best':r.n>3?'far':''}"><td>${r.d}(${r.w})</td><td><span class="m">${mk(r.p)}</span><b>${r.p}%</b></td><td>${r.q}%</td><td>${r.s}cm</td><td>${r.t}℃</td><td>${r.g}m</td></tr>`).join('')}</tbody></table>${k==='下倉'?'<p class="sub" style="margin-top:10px">下倉は、風が強い日でもリフトが動くゲレンデです。</p>':''}</section>`}).join('');
+  return `<section class="band"><h2><svg style="display:inline-block;width:20px;height:20px;vertical-align:-2px;margin-right:6px" viewBox="0 0 20 20" aria-hidden="true">${dot(k,10,10,`style="fill:var(${C[k]})"`)}</svg>${k} <small>標高${D.el[k]}m</small></h2><table><thead><tr><th>日</th><th>10cm<br>以上</th><th>20cm<br>以上</th><th>元の<br>予報</th><th>気温</th><th>上空の風と<br>当たる所</th></tr></thead><tbody>${R.map(r=>`<tr class="${r.n<=3&&r.p===top&&r.p>=40?'best':r.n>3?'far':''}"><td>${r.d}(${r.w})</td><td><span class="m">${mk(r.p)}</span><b>${r.p}%</b></td><td>${r.q}%</td><td>${r.s}cm</td><td>${r.t}℃</td><td class="w">${r.v}<br>${r.h}</td></tr>`).join('')}</tbody></table><p class="why"><b>風の理由</b>　${WHY[k]}</p></section>`}).join('');
 const draw=()=>{const v=$('g'),W=v.clientWidth||340,H=Math.min(340,Math.max(270,W*.6)),L=46,r=16,T=14,B=34,n=D.rows[K[0]].length,X=i=>L+14+(W-L-r-28)*i/Math.max(1,n-1),Y=p=>T+(H-T-B)*(1-p/80);let s='';
   const F=D.rows[K[0]].findIndex(x=>x.n>3);if(F>0)s+=`<rect x="${(X(F-1)+X(F))/2}" y="${T}" width="${W-r-(X(F-1)+X(F))/2}" height="${H-T-B}" style="fill:var(--line)" opacity=".45"/>`;
   for(const p of [0,20,40,60,80])s+=`<line x1="${L}" x2="${W-r}" y1="${Y(p)}" y2="${Y(p)}" style="stroke:var(--line)"/><text x="${L-6}" y="${Y(p)+6}" text-anchor="end" font-size="17" style="fill:var(--sub)">${p}%</text>`;
