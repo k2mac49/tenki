@@ -45,7 +45,7 @@ print('日付 何日先 大雪の見込み 降水mm 平均気温 上空1500m最�
 for n in range(1, 8):
     d = today + timedelta(n); k = d.isoformat()
     if k not in D: continue
-    P, T, U = D[k]; p = chance(n, P, T); w = G.get(k, {}).get('最大突風m/s', '')
+    P, T, U = D[k]; p = round(chance(n, P, T) * 20) / 20; w = G.get(k, {}).get('最大突風m/s', '')
     print(f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) {n}日先 {mark(p)} {'約' if n <= 3 else '目安'}{round(p * 20) * 5}% {P:.0f}mm {T:.0f}℃ {'' if U is None else f'{U:.0f}℃'} {w}")
 print('突風は朝の記録（', rec, '）')
 # 気象庁の、明日の予報（そのまま）
