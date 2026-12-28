@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>予報と結果のくらべ</title>
+<title>答え合わせ（予報は当たった？）</title>
 <!-- 過去の予報（data/history/年-月.csv）と、その日の結果を比べるページ。
      結果は2種類。混ぜて数えない。
        実測　＝気象庁アメダスの日降雪量（data/amedas/年-月.csv。tools/fetch-amedas.js が貯める）。近くに観測点がある STATIONS の場所だけ。
-       モデル値＝何日先が-1の行（翌日に取ったモデルの再計算値）。実測ではないので、画面でも必ずそう書く。
+       モデル値＝何日先が-1の行（翌日に取ったモデルの再計算値）。実測ではないので、画面でも必ずそう書く。観測点が無い場所の「雪の日」の札だけに使う。
      観測点は麓が多く山と標高差があるので、実測とは量（cm）の差を比べず「10cm以上降ったか」の判定だけに使う。
      出すのは検証結果まで。補正した予報値は出さない（気象業務法の点から）。 -->
 <style>
@@ -25,42 +25,45 @@ button,select{font:inherit;padding:6px 12px;min-height:44px;border-radius:8px;bo
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0}
-#lead button{white-space:nowrap;padding-inline:clamp(4px,2vw,12px)}
 select{font-size:min(calc(15px*var(--fs,1.25)),5.2vw)} /* 狭い画面で長い名前の末尾が切れないように */
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:light-dark(#1a5fd0,#2a63b8);color:#fff;font-weight:700}
 .seg button:focus-visible{outline-offset:-4px}
-#top{margin:16px 0 10px}
-#stn{margin:8px 0 0}
-#say{font-size:calc(22px*var(--fs,1.25));font-weight:700;line-height:1.4;margin:12px 0 8px;text-wrap:pretty}
-#say b{color:var(--hit);font-size:1.25em}
-.few{border-left:6px solid var(--fa);padding:4px 0 4px 10px;margin:10px 0 0}
-.ld{padding:12px 0;border-top:1px solid var(--line)}
-.ld:first-child{border-top:0;padding-top:0}
-.ld h3{font-size:calc(16px*var(--fs,1.25));margin:0 0 4px}
-.m{display:grid;grid-template-columns:minmax(0,420px) auto;justify-content:start;gap:0 12px;align-items:center;margin:6px 0}
-.m .q{grid-column:1/-1}
-.m .v{font-weight:700;white-space:nowrap;font-size:calc(17px*var(--fs,1.25))}
-.dots{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;max-width:420px}
-.dots i{height:calc(14px*var(--fs,1.25));border-radius:4px;background:var(--track)}
-.dots i.on{background:var(--hit)}
-table{border-collapse:collapse;width:100%;table-layout:fixed}
-#days{line-height:1.25}
-#days th,#days td{border:1px solid var(--line);padding:6px 1px;text-align:center}
-#days thead th{font-size:calc(12px*var(--fs,1.25))}
-#days th[scope=row]{font-size:calc(12.5px*var(--fs,1.25));font-weight:600}
-#days td{font-size:calc(14px*var(--fs,1.25));font-variant-numeric:tabular-nums}
-#days td.b{background:var(--big);font-weight:700}
-#days td:last-child,#days thead th:last-child{border-left:3px solid var(--ink)}
-.k{display:block;font-size:calc(15px*var(--fs,1.25));font-weight:700;min-height:1.25em}
-.hit{color:var(--hit)}.fa{color:var(--fa)}.ms{color:var(--ms)}
-.legend{display:grid;gap:4px;margin:10px 0 0;padding:0;list-style:none}
+.lead{font-size:calc(21px*var(--fs,1.25));font-weight:700;line-height:1.45;margin:0;text-wrap:pretty}
+.lead b{color:var(--hit);font-size:1.3em}
+.note{margin:10px 0 0;color:var(--sub);font-size:calc(14px*var(--fs,1.25))}
+/* 丸の列：塗り＝当たり、輪だけ＝外れ（色が分からなくても形で読める） */
+.r{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.r:first-child{border-top:0;padding-top:0}.r:last-child{padding-bottom:0}
+.r .w{font-weight:700;font-size:calc(17px*var(--fs,1.25));white-space:nowrap}
+.r .v{text-align:right;font-size:calc(16px*var(--fs,1.25));white-space:nowrap}
+.r .v b{font-size:1.3em}
+.dots{grid-column:1/-1;display:grid;grid-template-columns:repeat(10,minmax(0,30px));gap:5px}
+.dots i{aspect-ratio:1;border-radius:50%;border:3px solid light-dark(#9aa7b5,#64758a)}
+.dots i.on{background:var(--hit);border-color:var(--hit)}
+/* 日ごとの札 */
+.day{margin-top:12px}
+.day h3{display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;justify-content:space-between;margin:0 0 10px;font-size:calc(16px*var(--fs,1.25))}
+.day h3 b{font-size:1.35em}
+.bs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0}
+.b{border-radius:10px;border:2px solid var(--line);padding:6px 2px;text-align:center;line-height:1.35}
+.b dt{font-size:calc(13px*var(--fs,1.25));white-space:nowrap}
+.b dd{margin:0;font-weight:700;font-size:calc(16px*var(--fs,1.25));white-space:nowrap}
+.b .j{font-size:min(calc(14px*var(--fs,1.25)),4.1vw)}
+.b.hit{border-color:var(--hit);background:var(--big)}.b.fa{border-color:var(--fa)}.b.ms{border-color:var(--ms)}
+.b.hit .j{color:var(--hit)}.b.fa .j{color:var(--fa)}.b.ms .j{color:var(--ms)}
+.k1{list-style:none;padding:0;margin:10px 0 0}
+.k1 b.hit{color:var(--hit)}.k1 b.fa{color:var(--fa)}.k1 b.ms{color:var(--ms)}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right}
+th:first-child,td:first-child{text-align:left}
 details{margin-top:28px}
 summary{font-weight:700;cursor:pointer;min-height:44px;display:flex;align-items:center}
 summary::before{content:'＋';margin-right:6px}
 [open]>summary::before{content:'−'}
 details li{margin:6px 0}
 details p{overflow-wrap:anywhere}
+details h3{font-size:calc(16px*var(--fs,1.25));margin:22px 0 6px}
 #err{font-weight:700;color:var(--fa)}
 [hidden]{display:none!important}
 /* 画面の下の切替。map.html・ski-board.html と同じ見た目（変えるときは3つとも揃える） */
@@ -75,57 +78,53 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <main>
-<h1>予報と結果のくらべ</h1>
-<div class="bar">
-  <span class="seg" id="fsz" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span>
-</div>
+<h1>予報は当たった？</h1>
+<span class="seg" id="fsz" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span>
 <p id="err" role="status">読み込み中…</p>
 <div id="app" hidden>
-  <div class="bar" id="top">
-    <span class="seg" id="lead" role="group" aria-label="何日前の予報か"><button data-l="7">7日前</button><button data-l="5">5日前</button><button data-l="3">3日前</button><button data-l="1">1日前</button></span>
-    <select id="scope" aria-label="場所の範囲"></select>
+  <div id="sum">
+    <section class="card" style="margin-top:14px"><p class="lead" id="say"></p><p class="note" id="few"></p></section>
+
+    <h2>「10cm以上降る」と出たとき、本当に降った？</h2>
+    <div class="card" id="qa"></div>
+    <p class="note">●＝降った　○＝降らなかった</p>
+
+    <h2>10cm以上降った日は、前から分かっていた？</h2>
+    <div class="card" id="qb"></div>
+    <p class="note">●＝予報に出ていた　○＝出ていなかった</p>
   </div>
-  <section class="card" aria-live="polite">
-    <div id="say"></div>
-    <div id="basis"></div>
-    <p class="few" id="few"></p>
-  </section>
 
-  <h2>何日前なら、どれだけ当たるか</h2>
-  <div class="card" id="leads"></div>
-  <p class="sub" id="same"></p>
-
-  <h2 id="bandh"></h2>
-  <div class="card" id="bands"></div>
-  <p class="sub">過去の集計です。これからの予報ではありません。</p>
-
-  <h2>日ごとの変化（降雪 cm）</h2>
-  <div class="bar"><select id="spot" aria-label="スキー場"></select></div>
-  <p id="stn"></p>
-  <ul class="legend">
-    <li><b class="hit">◎</b> 当たり：予報も結果も10cm以上</li>
-    <li><b class="fa">▲</b> 空振り：予報だけ10cm以上</li>
-    <li><b class="ms">▼</b> 見逃し：結果だけ10cm以上</li>
-    <li class="sub">青いマス＝10cm以上／印なし＝どちらも10cm未満／−＝記録なし</li>
+  <h2>雪の日をふり返る</h2>
+  <select id="spot" aria-label="スキー場"></select>
+  <p class="note" id="stn"></p>
+  <ul class="k1">
+    <li><b class="hit">◎当たり</b>　10cm以上と出て、降った</li>
+    <li><b class="fa">▲空振り</b>　10cm以上と出たのに、降らず</li>
+    <li><b class="ms">▼見逃し</b>　降ったのに、出ていなかった</li>
   </ul>
-  <div class="card" style="padding:0;margin-top:10px;overflow:hidden"><table id="days"></table></div>
-  <button id="more" style="margin-top:10px">古い日も見る</button>
+  <div id="days"></div>
+  <button id="more" style="margin-top:12px">もっと前も見る</button>
 
   <details class="card">
-    <summary>この数字の見方と限界</summary>
+    <summary>くわしく（数字と注意点）</summary>
+    <h3>どこの予報？</h3>
+    <p>1日前は<b>日本の気象庁</b>、3日前・5日前・7日前は<b>ヨーロッパ（ECMWF）</b>の天気モデルです。Open-Meteo が自動で選んだもので、2026年12月に八甲田の3日分の値を突き合わせて確かめました。</p>
+    <h3>元の件数</h3>
+    <div id="cnt"></div>
+    <h3>1日前の予報の数字ごとに、10cm以上降った割合</h3>
+    <div id="bands"></div>
+    <h3>注意点</h3>
     <ul style="padding-left:1.2em">
-      <li><b>実測</b>は、気象庁アメダスの1日の降雪量です。スキー場から10km以内・標高差500m以内に観測点がある所だけで比べます。</li>
-      <li>観測点は麓が多く、山の上より雪が少なめに出がちです。そのため量の差は比べず、「10cm以上降ったか」だけを見ます。空振りの一部は、予報の外れではなく標高差のせいかもしれません。</li>
-      <li><b>モデル値</b>は、翌日に取った天気モデルの再計算値で、実測ではありません。観測点が無い所の参考用です。</li>
-      <li>場所の数×日数で数えています。同じ寒波を多くの場所で数えるので、件数のわりに寒波の回数は少ないことがあります。</li>
-      <li>雪の日が1日ずれただけでも、空振りと見逃しの両方に数えます。</li>
-      <li>10cmの前後では、わずかな差でも判定が分かれます。</li>
-      <li>このページは過去の検証だけで、予報の補正はしていません。</li>
+      <li>「本当の雪」は、近くの気象庁アメダスの1日の降雪量です。10km以内・標高差500m以内に観測点がある所だけで数えています。</li>
+      <li>観測点は麓が多く、山の上より雪が少なめに出がちです。空振りの一部は、そのせいかもしれません。</li>
+      <li>場所の数×日数で数えています。同じ寒波を何か所分も数えています。</li>
+      <li>雪が1日ずれただけでも、空振りと見逃しの両方になります。</li>
+      <li>過去の集計だけです。これからの予報や、予報の補正はしていません。</li>
     </ul>
-    <p><b>実測で比べている場所</b></p>
+    <h3>数えている場所と観測点</h3>
     <ul id="stns" style="padding-left:1.2em"></ul>
-    <p class="sub">実測：<a href="https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html" style="color:inherit">気象庁「最新の気象データ」累積降雪量</a>（https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html）を加工して作成（前日との差を1日の降雪量とした）<br>
-      予報・モデル値：<a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>（集計は独自）</p>
+    <p class="note">実測：<a href="https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html" style="color:inherit">気象庁「最新の気象データ」累積降雪量</a>（https://www.data.jma.go.jp/stats/data/mdrr/docs/csv_dl_readme.html）を加工して作成（前日との差を1日の降雪量とした）<br>
+      予報：<a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>（集計は独自）</p>
   </details>
 </div>
 </main>
@@ -136,8 +135,7 @@ const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&
 const LEADS=[7,5,3,1],TH=10,START=[2026,12]; // TH＝「まとまった雪」の境目（cm）。START＝記録を始めた月
 const FEW_DAYS=20;                            // 10cm以上が絡んだ日がこれより少なければ「まだ参考程度」と出す（目安として決めた値）
 const BANDS=[[0,1,'1cm未満'],[1,5,'1cm以上 5cm未満'],[5,10,'5cm以上 10cm未満'],[10,Infinity,'10cm以上']]; // 予報の数字の区切り
-const FEW_N=20;                               // 区切りの件数がこれより少なければ「件数が少ない」と添える（目安として決めた値）
-const PAGE=14;                                // 日ごとの表に最初に出す行数
+const PAGE=5;                                 // 雪の日の札を最初に出す枚数
 // 実測で比べる場所。主要50か所のうち、降雪を測るアメダスが10km以内・標高差500m以内にある所（2026-12-28 に気象庁の観測点一覧から選んだ）。
 // [スキー場, 観測所番号, 観測点, 緯度, 経度, 標高m]
 const STATIONS=[
@@ -158,7 +156,7 @@ const ST=new Map(STATIONS.map(([n,id,sn,la,lo,alt])=>{
   const r=RESORTS.find(r=>r.n===n),km=Math.hypot((r.lat-la)*111,(r.lon-lo)*111*Math.cos(r.lat*Math.PI/180));
   return [n,{id,sn,alt,km:Math.max(1,Math.round(km)),df:r.el-alt}]}));
 // F＝予報、O＝実測、A＝モデル値（どれも「場所|日」で引く。F は頭に「何日前|」が付く）
-let lead=3,showAll=false,F=new Map(),O=new Map(),A=new Map(),DAYS=[],names=[];
+let showAll=false,F=new Map(),O=new Map(),A=new Map(),DAYS=[],names=[];
 const pick=loadPick();
 
 // 文字の大きさ。地図・ボードと同じ設定（tenki_fs）
@@ -214,51 +212,43 @@ function stat(l,ns,R,days=DAYS){
   return r;
 }
 const pct=(a,b)=>Math.round(a/b*100);
-function scoped(){
-  const s=$('scope').value;
-  if(s==='obs')return names.filter(n=>ST.has(n));
-  if(s==='all')return names;
-  if(s==='fav')return names.filter(n=>pick.fav.includes(n));
-  const set=new Set(RESORTS.filter(r=>r.ar===s).map(r=>r.n));
-  return names.filter(n=>set.has(n));
-}
-const span=s=>{const a=[...s].sort();return a.length?`${md(a[0])}〜${md(a[a.length-1])}の${a.length}日分`:'0日分'};
-function volume(r){
-  if(!r.sa)return '';
-  const x=Math.round((r.sp/r.sa-1)*20)/2;           // 0.5割きざみ
-  return x===0?'結果とほぼ同じ':`約${Math.abs(x)}割${x>0?'多め':'少なめ'}`;
-}
-function row(q,a,b,none='該当なし（10cm以上が0件）',few=''){
-  if(!b)return `<div class="m"><span class="q">${q}</span><span class="sub">${none}</span></div>`;
-  const k=Math.round(a/b*10);
-  return `<div class="m"><span class="q">${q}</span><span class="dots" aria-hidden="true">${Array.from({length:10},(_,i)=>`<i${i<k?' class="on"':''}></i>`).join('')}</span><span class="v">${pct(a,b)}%</span><span class="q sub">${b}件中${a}件${few}</span></div>`;
+const span=s=>{const a=[...s].sort();return a.length?`${md(a[0])}〜${md(a[a.length-1])}`:'なし'};
+// 10件以上は「10回中◯回」に直し、10件未満は実数のまま出す（少ない件数を大きく見せない）
+const ten=(a,b)=>b>=10?[Math.round(a/b*10),10]:[a,b];
+function dots(l,a,b){
+  if(!b)return `<div class="r"><span class="w">${l}日前</span><span class="v">まだ無し</span></div>`;
+  const [x,n]=ten(a,b);
+  return `<div class="r"><span class="w">${l}日前</span><span class="v">${n}回中 <b>${x}</b>回</span><span class="dots" aria-hidden="true">${Array.from({length:n},(_,i)=>`<i${i<x?' class="on"':''}></i>`).join('')}</span></div>`;
 }
 function draw(){
-  for(const b of $('lead').children)b.setAttribute('aria-pressed',+b.dataset.l===lead);
-  const obs=$('scope').value==='obs',R=obs?O:A,ns=scoped(),r=stat(lead,ns,R),fc=r.hit+r.fa;
-  $('say').innerHTML=fc?`${lead}日前の<span style="white-space:nowrap">「10cm以上」は、</span><br>${fc<10?`${fc}回中<b>${r.hit}</b>`:`10回中<b>${Math.round(r.hit/fc*10)}</b>`}回 当たり`:`${lead}日前の「10cm以上」は、まだ記録がありません`;
-  $('basis').innerHTML=`${fc?`${fc}件中${r.hit}件（${pct(r.hit,fc)}%）<br>`:''}<span class="sub">${ns.length}か所・${span(r.days)}</span><br>${obs?`<b>結果は実測</b><span class="sub">（気象庁アメダス${new Set(ns.map(n=>ST.get(n).id)).size}地点。観測点は麓が多い）</span>`:'<b>結果はモデル値</b><span class="sub">（実測ではない参考値）</span>'}`;
-  $('few').hidden=r.ev.size>=FEW_DAYS;
-  $('few').innerHTML=`<b>まだ参考程度です。</b>予報か結果が10cm以上だった日は${r.ev.size}日だけ。寒波ひとつで数字が大きく動きます。`;
-  $('leads').innerHTML=LEADS.map(l=>{const s=stat(l,ns,R);
-    return `<div class="ld"><h3>${l}日前の予報</h3>${row('「10cm以上」と出て、当たった',s.hit,s.hit+s.fa)}${row('10cm以上降った日を、予報できていた',s.hit,s.hit+s.ms)}<div class="sub">${span(s.days)}${!obs&&volume(s)?`／合計の量：${volume(s)}`:''}</div></div>`}).join('');
-  $('bandh').textContent=`${lead}日前の予報の数字ごとに、結果が10cm以上だった割合`;
-  $('bands').innerHTML=BANDS.map(([,,w],i)=>{const [a,b]=r.bands[i];return row(`予報が<b>${w}</b>`,a,b,'該当なし（0件）',b<FEW_N?'（件数が少ない）':'')}).join('');
-  // 何日前かで対象の日数が違う（7日前は記録開始から7日たたないと無い）ので、日をそろえた率も添える
-  const per=LEADS.map(l=>stat(l,ns,R).days),com=DAYS.filter(d=>per.every(s=>s.has(d)));
-  $('same').innerHTML=LEADS.some(l=>{const s=stat(l,ns,R,com);return s.hit+s.fa})?`<b>日をそろえて比べると</b>（${span(com)}）<br>「10cm以上」の当たり：${LEADS.map(l=>{const s=stat(l,ns,R,com),b=s.hit+s.fa;return `<span style="white-space:nowrap">${l}日前 ${b?pct(s.hit,b)+'%':'該当なし'}</span>`}).join('／')}<br>上の表は予報ごとに日数が違うため、差がそのまま実力差とは限りません。`:'';
+  $('sum').hidden=!O.size;
+  const ns=names.filter(n=>ST.has(n)),R=O,S=new Map(LEADS.map(l=>[l,stat(l,ns,R)]));
+  $('stns').innerHTML=[...ST].map(([n,s])=>`<li>${esc(n)}：アメダス「${esc(s.sn)}」（約${s.km}km・${s.df}m低い）</li>`).join('');
+  const m=S.get(3),q=m.hit+m.fa,[x,n]=ten(m.hit,q);
+  $('say').innerHTML=q?`3日前に「10cm以上降る」と出たら、<span style="white-space:nowrap">${n}回中<b>${x}</b>回</span>は<span style="white-space:nowrap">本当に</span>降りました。`:'3日前に「10cm以上降る」と出たことは、まだありません。';
+  const ev=new Set([...S.values()].flatMap(s=>[...s.ev]));
+  $('few').hidden=ev.size>=FEW_DAYS;
+  $('few').textContent=`記録を始めたばかり（${span(new Set([...S.values()].flatMap(s=>[...s.days])))}）。まだ目安です。`;
+  $('qa').innerHTML=LEADS.map(l=>{const s=S.get(l);return dots(l,s.hit,s.hit+s.fa)}).join('');
+  $('qb').innerHTML=LEADS.map(l=>{const s=S.get(l);return dots(l,s.hit,s.hit+s.ms)}).join('');
+  $('cnt').innerHTML=`<table><tr><th>予報</th><th>出て降った</th><th>降って出ていた</th></tr>${LEADS.map(l=>{const s=S.get(l);return `<tr><td>${l}日前</td><td>${s.hit+s.fa}件中${s.hit}件</td><td>${s.hit+s.ms}件中${s.hit}件</td></tr>`}).join('')}</table>`+
+    `<p class="note">${ns.length}か所。期間は${LEADS.map(l=>`${l}日前が${span(S.get(l).days)}`).join('、')}。日数が違うので、何日前かによる差がそのまま実力差とは限りません。</p>`;
+  $('bands').innerHTML=`<table>${BANDS.map(([,,w],i)=>{const [a,b]=S.get(1).bands[i];return `<tr><td>予報${w}</td><td>${b?`${pct(a,b)}%（${b}件中${a}件）`:'なし'}</td></tr>`}).join('')}</table>`;
 }
+// 予報か結果のどちらかが10cm以上だった日だけを札で出す。表示の丸めで「10cmなのに見逃し」にならないよう、10cm未満は切り捨てる
+const cm=v=>v<TH?Math.floor(v):Math.round(v);
 function drawDays(){
-  const n=$('spot').value,st=O.size?ST.get(n):null,R=st?O:A,ds=DAYS.filter(d=>R.has(key(n,d))&&LEADS.some(l=>F.has(l+'|'+key(n,d)))).reverse();
+  const n=$('spot').value,st=O.size?ST.get(n):null,R=st?O:A;
+  const ds=DAYS.filter(d=>{const a=R.get(key(n,d));return a!=null&&LEADS.some(l=>{const p=F.get(l+'|'+key(n,d));return p!=null&&judge(p,a)})}).reverse();
   const cut=showAll?ds:ds.slice(0,PAGE);
   $('more').hidden=cut.length===ds.length;
-  $('stn').innerHTML=st?`<b>結果は実測</b>：アメダス「${esc(st.sn)}」<br><span class="sub">約${st.km}km・ゲレンデより${st.df}m低い所。量はそのまま比べられません</span>`
-    :`<b>結果はモデル値</b><span class="sub">（実測ではない参考値。${ST.has(n)?'実測の記録を読めていません':'10km以内・標高差500m以内に観測点がありません'}）</span>`;
-  $('days').innerHTML=`<thead><tr><th scope="col">日</th>${LEADS.map(l=>`<th scope="col">${l}日前</th>`).join('')}<th scope="col">結果<br>${st?'実測':'モデル'}</th></tr></thead><tbody>`+
-    cut.map(d=>{const a=R.get(key(n,d));
-      return `<tr><th scope="row">${md(d)}<br>${wd(d)}</th>`+LEADS.map(l=>{const p=F.get(l+'|'+key(n,d));if(p==null)return '<td><span aria-label="記録なし">−</span></td>';
-        const j=judge(p,a);return `<td${p>=TH?' class="b"':''}>${p}${j?`<span class="k ${j}" role="img" aria-label="${MARK[j][1]}">${MARK[j][0]}</span>`:''}</td>`}).join('')+
-        `<td${a>=TH?' class="b"':''}>${a}</td></tr>`}).join('')+'</tbody>';
+  $('stn').innerHTML=st?`本当の雪は、アメダス「${esc(st.sn)}」の実測です（約${st.km}km先・${st.df}m低い所）。`
+    :`<b>近くに観測点が無いため、「結果」は天気モデルの計算値です（実測ではありません）。</b>`;
+  $('days').innerHTML=cut.map(d=>{const a=R.get(key(n,d));
+    return `<section class="card day"><h3><span>${md(d)}（${wd(d)}）</span><span>${st?'実際':'結果'} <b>${cm(a)}cm</b></span></h3><dl class="bs">`+LEADS.map(l=>{
+      const p=F.get(l+'|'+key(n,d));if(p==null)return `<div class="b"><dt>${l}日前</dt><dd>−</dd><dd class="j">記録なし</dd></div>`;
+      const j=judge(p,a);return `<div class="b ${j}"><dt>${l}日前</dt><dd>${cm(p)}cm</dd><dd class="j">${j?MARK[j].join(''):'10未満'}</dd></div>`}).join('')+'</dl></section>'}).join('')
+    ||'<p class="card day">10cm以上の予報も雪も、まだありません。</p>';
 }
 (async()=>{
   try{
@@ -272,20 +262,16 @@ function drawDays(){
     names=RESORTS.map(r=>r.n).filter(n=>have.has(n));
     DAYS=[...new Set([...A.keys()].map(k=>k.split('|')[1]))].sort();
     if(!DAYS.length)throw new Error('比べられる記録がまだありません');
-    const fav=names.filter(n=>pick.fav.includes(n)).length;
-    $('scope').innerHTML=(O.size?`<optgroup label="実測とくらべる"><option value="obs">実測：${names.filter(n=>ST.has(n)).length}か所</option></optgroup>`:'')+
-      `<optgroup label="モデル値とくらべる（参考）"><option value="all">モデル値：全${names.length}か所</option>${fav?`<option value="fav">モデル値：☆の${fav}か所</option>`:''}`+AREAS.map(([k,v])=>`<option value="${k}">モデル値：${esc(v)}</option>`).join('')+'</optgroup>';
-    $('spot').innerHTML=AREAS.map(([k,v])=>`<optgroup label="${esc(v)}">${RESORTS.filter(r=>r.ar===k&&have.has(r.n)).map(r=>`<option value="${esc(r.n)}"${r.n===pick.focus?' selected':''}>${esc(r.n)}${O.size&&ST.has(r.n)?'（実測）':''}</option>`).join('')}</optgroup>`).join('');
-    $('stns').innerHTML=[...ST].map(([n,s])=>`<li>${esc(n)}：アメダス「${esc(s.sn)}」（約${s.km}km・${s.df}m低い）</li>`).join('');
-    const w=[miss.length?`${[...new Set(miss)].join('、')} の記録を一部読めませんでした。読めた分だけで集計しています。`:'',O.size?'':'実測の記録がまだ無いので、モデル値だけで比べています。'].join('');
+    // 最初に出す場所：注目 → ☆ の順で、実測がある所を選ぶ。無ければ注目のまま
+    const first=[pick.focus,...pick.fav].find(n=>O.size&&ST.has(n)&&have.has(n))||pick.focus;
+    $('spot').innerHTML=AREAS.map(([k,v])=>`<optgroup label="${esc(v)}">${RESORTS.filter(r=>r.ar===k&&have.has(r.n)).map(r=>`<option value="${esc(r.n)}"${r.n===first?' selected':''}>${esc(r.n)}${O.size&&ST.has(r.n)?'（実測）':''}</option>`).join('')}</optgroup>`).join('');
+    const w=[miss.length?`${[...new Set(miss)].join('、')} の記録を一部読めませんでした。読めた分だけで集計しています。`:'',O.size?'':'実測の記録を読めないので、天気モデルの計算値だけを出しています。'].join('');
     $('app').hidden=false;$('err').textContent=w;$('err').hidden=!w;
     draw();drawDays();
   }catch(e){
     $('err').textContent='記録を読めませんでした。'+(location.protocol==='file:'?'ファイルを直接開くと読めません。サイト上で開いてください。':`通信を確かめて、開き直してください。（${e.message}）`);
   }
 })();
-$('lead').addEventListener('click',e=>{const b=e.target.closest('button');if(b){lead=+b.dataset.l;draw()}});
-$('scope').addEventListener('change',draw);
 $('spot').addEventListener('change',()=>{showAll=false;drawDays()});
 $('more').addEventListener('click',()=>{showAll=true;drawDays()});
 </script>
