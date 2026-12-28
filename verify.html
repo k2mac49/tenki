@@ -41,6 +41,9 @@ select{font-size:min(calc(15px*var(--fs,1.25)),5.2vw)} /* 狭い画面で長い�
 #lc .rd b{font-size:calc(19px*var(--fs,1.25));font-variant-numeric:tabular-nums}
 #lc svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none}
 #lc svg:focus:not(:focus-visible){outline:none}
+#lc .rd .rt{grid-column:1/-1}
+#lsum{margin-top:8px;display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline}
+#lsum .big{font-size:calc(22px*var(--fs,1.25))}
 #lc .note{margin:8px 0 0;color:var(--ink);padding:8px 10px;border-left:4px solid var(--real);background:light-dark(#eef4fd,#1c2b40);font-size:calc(14px*var(--fs,1.25))}
 #lc .note.warn{border-color:var(--fc);background:light-dark(#fdf1e2,#38291a)}
 table{border-collapse:collapse;width:100%}
@@ -78,6 +81,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
       <span class="seg" id="llead" role="group" aria-label="何日前の予報か"><button data-l="7">7日前</button><button data-l="5">5日前</button><button data-l="3">3日前</button><button data-l="1">1日前</button></span>
       <span class="seg" id="lspan" role="group" aria-label="期間" hidden><button data-n="14">2週間</button><button data-n="31">1か月</button></span></div>
     <div class="card"><div class="rd" id="lread" aria-live="polite"></div><svg id="lsvg" role="img" tabindex="0"></svg></div>
+    <div class="card" id="lsum" hidden></div>
     <p class="note" id="lnote"></p>
   </section>
 
@@ -94,6 +98,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
       <li>「実際に降った」は、一番近い気象庁アメダスの1日の降雪量です。件数に数えるのは、10km以内・標高差500m以内に観測点がある所だけです。</li>
       <li>観測点は麓が多く、山の上より雪が少なめに出がちです。予報の線のほうが高くても、そのせいかもしれません。</li>
       <li>件数は、場所の数×日数です。同じ寒波を何か所分も数えています。</li>
+      <li>「予報の◯%」は、実際の降雪量÷予報です。100%なら予報どおり、100%より大きいと予報より多く降っています。観測点とスキー場の場所や高さの違いも含んだ数字です。</li>
       <li>雪が1日ずれただけでも、件数では外れになります。グラフなら、山が横にずれて見えます。</li>
       <li>点線の「これから」は、Open-Meteo の予報をそのまま出しています。過去の外れ方に合わせた補正はしていません。</li>
     </ul>
@@ -223,6 +228,10 @@ function drawLine(){
   ls.P={D,a,f,g,past,X,Y,T,H,B,W,st};
   if(!ls.touch||!D.includes(ls.sel)){const w=i=>(a[i]??-1)+(f[i]==null?-1000:0);ls.sel=D[D.reduce((m,_,i)=>i<past&&w(i)>w(m)?i:m,0)]} // 自分で選ぶまでは、予報の記録がある中でいちばん降った日を指す
   pickDay(D.indexOf(ls.sel));
+  // 実測と予報の両方がある日だけを足して、期間の合計で比べる（1日ずれや小さい日の振れに強い）
+  let sa=0,sf=0,sn=0;D.forEach((d,i)=>{if(a[i]!=null&&f[i]!=null){sa+=a[i];sf+=f[i];sn++}});
+  $('lsum').innerHTML=sn&&sf>=RMIN?`<span>この${sn}日間の合計</span><b class="big">予報の${Math.round(sa/sf*100)}%</b><span>実際 ${Math.round(sa)}cm ／ ${ls.lead}日前の予報 ${Math.round(sf)}cm</span>`:'';
+  $('lsum').hidden=!(sn&&sf>=RMIN);
   // 観測点が遠い・低い（標高差が分からないときも）ときは、線がずれて見えることを先に断る
   const nt=$('lnote'),far=!st||st.df==null||st.df>=300||st.km>10;nt.className='note'+(far?' warn':'');
   nt.innerHTML=!st?`<b>実際の雪は出せません。</b>${FAR}km以内に、雪を測る観測点が無いためです。`
@@ -230,11 +239,14 @@ function drawLine(){
      (st.df!=null&&st.df>=50?`スキー場より<b>約${Math.round(st.df/10)*10}m低い所</b>です。`:st.df!=null&&st.df<=-50?`スキー場より約${Math.round(-st.df/10)*10}m高い所です。`:st.df!=null?'スキー場とほぼ同じ高さです。':'')+
      (far?'場所や高さが違うので、予報が当たっても線がずれて見えることがあります。':'');
 }
+// 予報に対して実際が何％だったか。予報が小さい日は割り算が大きく振れて意味を持たないので出さない
+const RMIN=5;
+const rate=(a,f)=>a==null||f==null?'':f>=RMIN?`<span class="rt">予報の <b>${Math.round(a/f*100)}%</b> 降った</span>`:f<1&&a<1?'<span class="rt">予報どおり、ほぼ降らず</span>':`<span class="rt">（予報が${RMIN}cm未満の日は％を出しません）</span>`;
 function pickDay(i){
   const p=ls.P;if(!p)return;i=Math.max(0,Math.min(p.D.length-1,i));ls.sel=p.D[i];const x=p.X(i),d=ls.sel;
   $('lcur').innerHTML=`<line x1="${x}" x2="${x}" y1="${p.T}" y2="${p.H-p.B}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>`+[[p.a[i],'--real'],[p.f[i]??p.g[i],'--fc']].map(([v,c])=>v==null?'':`<circle cx="${x}" cy="${p.Y(v)}" r="7" fill="var(${c})" stroke="var(--card)" stroke-width="2.5"/>`).join('');
   const fu=i>=p.past,off=Math.round((Date.parse(d)-Date.parse(new Date(Date.now()+9*3600e3).toISOString().slice(0,10)))/864e5); // 今日（日本時間）から何日先か
-  $('lread').innerHTML=`<span class="d">${md(d)}（${wd(d)}）${fu?`　${off<0?'':off===0?'今日':off===1?'明日':off+'日先'}`:''}</span><span><i style="background:var(--real)"></i>実際に降った</span><b>${!p.st?'観測点なし':!fu?cm(p.a[i]):off<0?'結果待ち':'これから'}</b><span><i style="background:var(--fc)"></i>${fu&&d>=GD?`${md(GD)}朝の予報`:`${ls.lead}日前の予報`}</span><b>${cm(p.f[i]??p.g[i])}</b>`;
+  $('lread').innerHTML=`<span class="d">${md(d)}（${wd(d)}）${fu?`　${off<0?'':off===0?'今日':off===1?'明日':off+'日先'}`:''}</span><span><i style="background:var(--real)"></i>実際に降った</span><b>${!p.st?'観測点なし':!fu?cm(p.a[i]):off<0?'結果待ち':'これから'}</b><span><i style="background:var(--fc)"></i>${fu&&d>=GD?`${md(GD)}朝の予報`:`${ls.lead}日前の予報`}</span><b>${cm(p.f[i]??p.g[i])}</b>${rate(p.a[i],p.f[i])}`;
 }
 {const v=$('lsvg'),at=e=>{const p=ls.P;if(!p)return;const x=(e.clientX-v.getBoundingClientRect().left)*p.W/v.getBoundingClientRect().width;let b=0;p.D.forEach((_,i)=>{if(Math.abs(p.X(i)-x)<Math.abs(p.X(b)-x))b=i});ls.touch=true;pickDay(b)};
  v.addEventListener('pointerdown',at);v.addEventListener('pointermove',at);
