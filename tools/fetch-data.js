@@ -59,7 +59,12 @@ async function om(params, weight, base = OM) {
     }
     let j = null;
     try { j = await r.json(); } catch (e) { /* 本文がJSONでないときは下で扱う */ }
-    if (r.ok) return Array.isArray(j) ? j : [j];
+    if (r.ok && j) return Array.isArray(j) ? j : [j];
+    // 成功の返事なのに本文が壊れている（途中で切れた等）。空のまま先へ進めず、取り直す（2026-12-28 に ski.json で起きたとみられる）
+    if (r.ok) {
+      if (t < 2) { log(`  返事の中身が読めない。${(t + 1) * 10}秒待って取り直す`); await sleep((t + 1) * 10000); continue; }
+      throw new Error('返事の中身が読めない');
+    }
     const why = (j && j.reason) || 'HTTP ' + r.status;
     if (r.status === 429 && t < 2) { log(`  回数制限（${why}）。65秒待って取り直す`); await sleep(65000); continue; }
     throw new Error(why);
@@ -163,7 +168,9 @@ async function ski(last) {
   // ローカル：公開中のものが新しければ使い回す。取れなかったら公開中のものを引き継ぐ（それも無ければ空＝ページは「データなし」）
   let locAt = null;
   const lastOf = n => { if (!last || !Array.isArray(last.names)) return null; const i = last.names.indexOf(n); return i >= 0 ? last.raw[i] : null; };
-  const fresh = last && last.locAt && Date.now() - last.locAt < LOC_REUSE && LOC.every(s => lastOf(s.n));
+  // 位置を直したときは、時間内でも取り直す（名前だけで使い回すと、前の位置の予報が残る）
+  const moved = s => { const p = last.spots && last.spots[last.names.indexOf(s.n)]; return !p || p[0] !== s.lat || p[1] !== s.lon; };
+  const fresh = last && last.locAt && Date.now() - last.locAt < LOC_REUSE && LOC.every(s => lastOf(s.n) && !moved(s));
   if (fresh) { locAt = last.locAt; LOC.forEach(s => byName.set(s.n, lastOf(s.n))); log(`  ローカル${LOC.length}か所：公開中のもの（${Math.round((Date.now() - last.locAt) / 60e3)}分前）を使い回す`); }
   else {
     try {
