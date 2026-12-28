@@ -47,8 +47,10 @@ button:hover,a.btn:hover{background:#2a1200!important}
 .legend,.num,#days,details,.sub{color:var(--sub)}
 h2{font-family:var(--min);font-weight:900;color:#fff;border-left:6px solid #ff6a00;padding-left:8px;letter-spacing:.04em}
 a{color:#ff9b1a}
+#nav{background:#000;border-top-color:#ff6a00}#nav>*{border-radius:0;color:#ff9b1a;background:#000}#nav>[aria-current]{color:#000}
 .seg button{white-space:nowrap;letter-spacing:0;padding-left:11px;padding-right:11px}
-@media(max-width:600px){.ev-tag{letter-spacing:.12em;font-size:10px}.ev-en{letter-spacing:.12em;font-size:10px}.seg button{padding-left:8px;padding-right:8px}
+@media(max-width:600px){.ev-tag{letter-spacing:.12em;font-size:10px}.seg button{padding-left:8px;padding-right:8px}
+  .ev-en{display:none}.ev-big{font-size:44px} /* スマホでは飾りの英字の行を省き、地図を上へ */
   #find{padding-left:64px}#find::before{width:52px;font-size:16px}}`;
 
 // 地図だけ
@@ -65,6 +67,7 @@ const MAP = `
 @keyframes ev-blink{50%{opacity:.25}}
 #nows{font-family:var(--mono);color:var(--sub);letter-spacing:.03em}
 #nows b{color:var(--grn)}
+@media(min-width:601px){#nows{grid-template-columns:repeat(auto-fill,minmax(13em,1fr))}} /* 字の幅が広いので、風の行が枠からはみ出さない幅を取る */
 .strip{border-radius:0;border-color:#ff6a00;background:#000}
 .strip i.sel{outline-color:#fff}
 .bar{border-radius:0}
@@ -133,6 +136,7 @@ option{background:#000040;color:#f0f0f4;text-shadow:none}
 optgroup{background:#000020;color:#38c8e8;font-weight:700}
 option:checked{background:#2a3cd8;color:#f0e442}
 a{color:var(--cy)}
+#nav{background:#000020;border-top-color:#eceef2}#nav>*{border-color:#989aa8;color:#f0f0f4;background:#000040}#nav>[aria-current]{border-color:#eceef2;color:var(--yel);background:#2a3cd8}
 button,a.btn{white-space:nowrap;justify-content:center;text-align:center}
 .seg,.chips{gap:12px}
 .seg{flex-wrap:wrap}
@@ -244,6 +248,6 @@ for (const [k, t] of Object.entries(THEMES)) {
     ['<title>スキー降雪・寒気ボード</title>', `<title>${t.board.title}</title>`],
     ['<h1>スキー降雪・寒気ボード</h1>', t.board.h1],
     [sw('ski-board'), '<a class="btn" href="ski-board.html">通常表示</a>' + sw('ski-board', k)],
-    ['<a class="btn" href="map.html">地図で見る</a>', `<a class="btn" href="map-${k}.html">地図で見る</a>`],
+    ['<a href="map.html"><i>🗾</i>地図</a>', `<a href="map-${k}.html"><i>🗾</i>地図</a>`],
   ], t.board.css, t.board.js);
 }
