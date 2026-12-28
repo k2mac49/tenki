@@ -18,7 +18,6 @@ SPOT = {
 def prob(c, P, T):
     r = math.sqrt(max(P, 0)); return 1 / (1 + math.exp(-(c[0] + c[1] * r + c[2] * T + c[3] * max(T, 0) + c[4] * r * T / 10)))
 def chance(s, lead, P, T):
-    if lead >= 3: P = P / 1.17                          # 3日先からはヨーロッパのモデル。式を作った日本のモデルより多めに出る分
     a, b = min(s['top'][0], prob(s['c1'], P, T)), min(s['top'][1], prob(s['c3'], P, T))
     if lead <= 1: return a
     if lead == 2: return (a + b) / 2
@@ -37,13 +36,16 @@ def days(H, k, f):                                      # 24時間そろった�
     for t, v in zip(H['time'], H[k]):
         if v is not None: g[t[:10]].append(v)
     return {d: f(v) for d, v in g.items() if len(v) == 24}
-base = dict(zip(SPOT, call([(s['lat'], s['lon'], s['el']) for s in SPOT.values()], '&hourly=precipitation,temperature_2m')))
+base = dict(zip(SPOT, call([(s['lat'], s['lon'], s['el']) for s in SPOT.values()], '&models=jma_seamless,gfs_seamless&hourly=precipitation,temperature_2m')))
+US = .61                                                # アメリカは多めに出るので、日本の量にそろえる倍率（score.py の倍率の比 1.01÷1.65）
 res = dict(zip(RES, call([r[1:] for r in RES.values()], '&models=best_match,gfs_seamless&hourly=snowfall,wind_gusts_10m')))
 print(f'もと：{now:%m/%d %H:%M} に取った予報（Open-Meteo）。突風は2つのモデル（ヨーロッパ・アメリカ）の幅で、稜線など吹きさらしの最大の目安')
 for n in range(1, 8):
     d = today + timedelta(n); k = d.isoformat(); o = [f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) {n}日先"]
     for name, s in SPOT.items():
-        P, T = days(base[name], 'precipitation', sum).get(k), days(base[name], 'temperature_2m', lambda v: sum(v) / 24).get(k)
+        P, Q, T = [days(base[name], v, f).get(k) for v, f in (('precipitation_jma_seamless', sum), ('precipitation_gfs_seamless', sum), ('temperature_2m_jma_seamless', lambda v: sum(v) / 24))]
+        # 2日先からは「日本とアメリカの平均」。過去2冬の3日前の採点で一番良かった。1日先は日本だけで差が無い（2日先・4日先からは未確認）
+        if n >= 2 and P is not None and Q is not None: P = (P + Q * US) / 2
         if P is None or T is None: o.append(f'{name} 取れず'); continue
         p = round(chance(s, n, P, T) * 20) / 20; o.append(f"{name} {mark(p)} {'約' if n <= 3 else '目安'}{p * 100:.0f}%（{s['note']}。降水{P:.0f}mm・麓の平均{T:.0f}℃）")
     for name, H in res.items():
