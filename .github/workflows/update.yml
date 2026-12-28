@@ -14,7 +14,7 @@ on:
   push:
     branches: [main]
     # 履歴CSVのコミットでまた走ると、取得が二重になるので外す
-    paths-ignore: ['data/history/**']
+    paths-ignore: ['data/history/**', 'data/amedas/**']
 
 permissions:
   contents: write   # 履歴CSVのコミット
@@ -51,12 +51,17 @@ jobs:
           python3 tools/fetch-wide.py _site/data
           node tools/check-seam.js _site/data
 
+      # 予報の答え合わせ用（verify.html）。Open-Meteo は使わない。昨日の分を記録済みなら何も取りに行かない
+      - name: アメダスの実測を記録
+        continue-on-error: true
+        run: node tools/fetch-amedas.js data/amedas
+
       - name: 履歴CSVをコミット
         run: |
-          if [ -n "$(git status --porcelain data/history)" ]; then
+          if [ -n "$(git status --porcelain data/history data/amedas)" ]; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add data/history
+            git add data/history data/amedas
             git commit -m "予報の記録 $(TZ=Asia/Tokyo date +%F)"
             # 手元からの push と行き違ったときのために、取り込んでから上げる
             git pull --rebase origin main
@@ -69,8 +74,9 @@ jobs:
         run: |
           cp *.html *.js _site/
           node tools/make-themes.js _site   # 別の見た目のページ（Eva・RPG。map.html と ski-board.html から作る）
-          mkdir -p _site/data/history
+          mkdir -p _site/data/history _site/data/amedas
           cp -r data/history/. _site/data/history/ 2>/dev/null || true
+          cp -r data/amedas/. _site/data/amedas/ 2>/dev/null || true
           ls -la _site _site/data
 
       - uses: actions/configure-pages@v5
