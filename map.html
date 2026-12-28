@@ -101,7 +101,9 @@ details{margin-top:28px}
 #peek .pk{font-size:calc(15px*var(--fs,1));touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #peek .pk.on{outline:3px solid rgb(var(--snow));outline-offset:1px}
 #pkh .t{display:none}@media(hover:none){#pkh .t{display:inline}#pkh .m{display:none}}
-#wfr{display:flex;align-items:center;gap:8px;margin-top:10px}
+#wfr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-bottom:8px}
+#wfr label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:calc(15px*var(--fs,1))}
+#wfr input{width:22px;height:22px;accent-color:rgb(var(--snow))}
 #wf button{font-size:calc(15px*var(--fs,1))}
 .pop{position:fixed;z-index:45;width:min(480px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;box-shadow:0 8px 30px rgb(0 0 0/.35);user-select:none;-webkit-user-select:none}
 .pop h2{margin:0 0 6px}
@@ -164,7 +166,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
   <div class="row"><span class="segl">地域</span><span id="reg" class="chips" role="group" aria-label="地域"></span></div>
   <div class="row">
     <span class="segl">ゲレンデ</span><select id="focus" aria-label="注目のゲレンデ"></select><span class="brk"></span>
-    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="wx">天気図</button><button data-m="wind">風</button><button data-m="cold">寒気</button><button data-m="t2">気温</button><button data-m="pcp">降水</button><button data-m="sn">降雪</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
+    <span class="segl" style="margin-left:8px">色</span><span id="fm" class="seg" role="group" aria-label="地図の色"><button data-m="wx">天気図</button><button data-m="wind">風速</button><button data-m="cold">寒気</button><button data-m="t2">気温</button><button data-m="pcp">降水</button><button data-m="sn">降雪</button><button data-m="sd">積雪</button><button data-m="sst">海水温</button><button data-m="off">なし</button></span>
   </div>
 </div>
 
@@ -182,11 +184,11 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
       <button id="next" aria-label="1時間後">▶</button>
     </div>
     <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
+    <div id="wfr"><label><input type="checkbox" id="L_flow">風の流れ</label><span id="wf" class="seg" role="group" aria-label="風の高さ" hidden><button data-w="sfc">地上</button><button data-w="up">上空1500m</button></span></div>
     <div id="peek">
       <button class="pk" data-pop="popT" aria-describedby="pkh">推移</button><button class="pk" data-pop="popL" aria-describedby="pkh">目盛り</button>
       <span id="pkh" class="sub"><span class="m">合わせている間だけ出ます</span><span class="t">押している間だけ出ます</span></span>
     </div>
-    <div id="wfr" class="wl" hidden><span class="segl">風の高さ</span><span id="wf" class="seg" role="group" aria-label="風の高さ"><button data-w="sfc">地上</button><button data-w="up">上空1500m</button></span></div>
     <details id="cfg"><summary>表示の設定</summary>
     <div class="chk">
       <span class="wl"><span class="segl">文字</span><span id="fsz" class="seg" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span></span>
@@ -214,13 +216,14 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 </div>
 <div id="popL" class="pop card" role="dialog" aria-label="目盛り" hidden>
     <h2>目盛り</h2>
+    <div id="legf" class="legend" style="margin:0 0 10px"><span>動く線＝風の流れ。長いほど速い</span></div>
     <div data-leg="wx" class="legend">
       <span><b>高</b>＝高気圧　<b>低</b>＝低気圧（下の数字は中心の気圧 hPa）</span>
       <span>線＝等圧線。4hPaごと、太線は20hPaごと</span>
       <span>線の間が狭い所ほど風が強い</span>
       <span>×＝印をずらしたときの本当の中心</span>
       <span>前線はデータに無いので出ない</span></div>
-    <div data-leg="wind"><div class="sl">風の速さ m/s（線は風の流れる向き）</div>
+    <div data-leg="wind"><div class="sl">風の速さ m/s</div>
     <div id="wbar" class="bar"></div>
     <div id="wnum" class="num"></div>
     <div class="legend"><span>地上の風の目安：10〜 やや強い、15〜 強い、20〜 非常に強い</span><span>山の上や谷の細かい風は出ない</span></div></div>
@@ -261,7 +264,7 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 <details>
 <summary>データと注意点</summary>
 <ul class="sub">
-  <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。「推移」「目盛り」は、マウスを合わせている間、スマホは押さえている間だけ出る（推移の赤い縦線＝今。PCでは帯を押すとその時刻へ）。「風」の動く線は、その時刻の風に乗せて流した目安で、速さは見やすいように変えている。</li>
+  <li>使い方：ドラッグで移動、ホイール・2本指・ダブルタップで拡大縮小。寄るとその地方の細かいデータに切り替わる。スキー場の点をタップで天気。「推移」「目盛り」は、マウスを合わせている間、スマホは押さえている間だけ出る（推移の赤い縦線＝今。PCでは帯を押すとその時刻へ）。「風の流れ」にチェックを入れると、どの色の上にも風の線を重ねる。線はその時刻の風に乗せて流した目安で、速さは見やすいように変えている。</li>
   <li>「天気図」は、等圧線と高・低だけを見せる表示。見やすいように気圧を軽くならして線を引き、弱い高・低や近くに重なるものは省く。中心の気圧の数字は、ならす前の値。気象庁の天気図とは作り方が違うので、位置や数字は少しずれる。前線は出ない。</li>
   <li>東アジアの広域（全国の範囲の外）は、米国海洋大気庁（NOAA）の全球モデル GFS（パブリックドメイン）を2°おきにしたもの。3時間ごとで、Open-Meteo（日本付近は気象庁モデル優先）とは別のモデルなので、全国の枠の縁で食い違う（冬の大陸では海面気圧が20hPa以上違うこともある）。枠の外側5°で広域のほうを全国の値へ寄せてつないでいる（日本付近の値は変えない）。前線は描けない。</li>
   <li>データは Open-Meteo の予報API（無料・キー不要・非商用）。GitHub Actions が取ってこのサイトに置いたものを読む（地図は約6時間ごとに更新）。
@@ -379,8 +382,8 @@ let F=byName(pick.focus);
 const fds=()=>ds(F.ar).D?ds(F.ar):DS.jp&&DS.jp.D?DS.jp:null;
 const times=()=>{const d=fds();return d?d.D.times:[]};
 
-// fm＝地図の色（wx＝天気図（等圧線と高・低だけ）、wind＝流れる風（wf＝高さ。sfc＝地上／up＝上空1500m）、cold＝寒気、t2＝地上の気温、sn＝降雪だけ、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
-let lay={fm:'wx',wf:'sfc',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
+// fm＝地図の色（wx＝天気図（等圧線と高・低だけ）、wind＝風速、cold＝寒気、t2＝地上の気温、sn＝降雪だけ、pcp＝降水、sd＝積雪、sst＝海水温、off＝なし）。色の面は2枚重ねると両方読めなくなるので切り替えにする
+let lay={fm:'wx',fl:0,wf:'sfc',cold:1,u5:1,isob:1,hl:1,bd:1,wl:'sfc',fs:1.25}; // fl＝風の流れ（動く線）をどの色の上にも重ねる。wf＝風速と流れの高さ（sfc＝地上／up＝上空1500m）。fs＝文字の大きさの倍率（地図の字と読み上げ。既定は大＝1.25）
 const CHK=['cold','u5','isob','hl','bd'];
 const FS=()=>[1,1.25,1.5].includes(lay.fs)?lay.fs:1.25;
 try{const o=JSON.parse(localStorage.getItem(LAYK)||'{}');if(o.fld===0)o.fm='off';delete o.fld;Object.assign(lay,o)}catch(e){}
@@ -860,7 +863,7 @@ const JPG=()=>ds('jp').G;
 // ---------- 流れる風 ----------
 // 画面の5pxおきに風（東西・南北）を求める。地方→全国→広域の順に細かいものを使い、範囲の縁では外側の値へなめらかに寄せる
 const wcv=document.createElement('canvas'),FST=5;
-function windField(ls){
+function windField(ls,fill){ // fill＝風速の色も塗る
   const up=lay.wf==='up',by={};for(const [i,L] of ls){const U=up?L.f.U8:L.f.U10,Vv=up?L.f.V8:L.f.V10;if(U&&Vv)by[i]={G:L.d.G,nx:L.d.NX,ny:L.d.NY,U,V:Vv}}
   const ord=[2,1,0].map(i=>by[i]).filter(Boolean);if(!ord.length)return null;
   const nx=Math.ceil(W/FST)+2,ny=Math.ceil(H/FST)+2,u=new Float32Array(nx*ny).fill(NaN),v=new Float32Array(nx*ny).fill(NaN);
@@ -871,6 +874,7 @@ function windField(ls){
       const e=Math.min(1,d/(g.st<1?1:3)),w=q===ord.length-1?rest:rest*e*e*(3-2*e);a+=m(o.U)*w;b+=m(o.V)*w;rest-=w;any=true}
     if(any&&rest<1){u[j*nx+i]=a/(1-rest);v[j*nx+i]=b/(1-rest)}
   }
+  const out={u,v,nx,ny,id:[V.lon,V.lat,V.span,W,H,fill].join()};if(!fill)return out;
   wcv.width=nx;wcv.height=ny;const oc=wcv.getContext('2d'),im=oc.createImageData(nx,ny);
   // 色だけは、使っている格子の半分ほどの幅で速さをならす（元が1m/s刻みの粗い格子で、段の境目が細かくまだらになるため。線と読み上げの数字はならさない）
   const R=Math.max(1,Math.min(8,Math.round(ord[0].G.st*K*COS*.5/FST))),blur=(a,h)=>{const o=new Float32Array(a.length);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let s=0,n=0;
@@ -878,12 +882,12 @@ function windField(ls){
   const S=blur(blur(u.map((x,k)=>Math.hypot(x,v[k])),1),0);
   for(let k=0;k<u.length;k++){if(u[k]!==u[k])continue;const sp=S[k];let c=WSP[0][1];for(const [t,q] of WSP)if(sp>=t)c=q;im.data.set([c[0],c[1],c[2],255*(THEME?.75:1)],k*4)}
   oc.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(wcv,-FST/2,-FST/2,nx*FST,ny*FST);
-  return {u,v,nx,ny,id:[V.lon,V.lat,V.span,W,H].join()};
+  return out;
 }
 // 線は粒を風に乗せて動かし、通った跡を描く。地図とは別の重ね絵にして、地図は描き直さない。
 // 見えていないとき・別の表示のときは止め、1秒30コマに抑える（電池のため）。端末が「動きを減らす」なら、止まった流線で見せる
 const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,still=matchMedia('(prefers-reduced-motion:reduce)');
-let WF=null,PT=null,fraf=0,flast=0,fvis=true;
+let FB=[],WF=null,PT=null,fraf=0,flast=0,fvis=true;
 new IntersectionObserver(e=>{fvis=e[e.length-1].isIntersecting;flowRun()}).observe(cv);
 document.addEventListener('visibilitychange',flowRun);still.addEventListener('change',()=>{PT=null;schedule()});
 function flowSet(f){
@@ -891,7 +895,7 @@ function flowSet(f){
   const dp=Math.min(2,devicePixelRatio||1),w=Math.round(W*dp),h=Math.round(H*dp);
   if(fcv.width!==w||fcv.height!==h){fcv.width=w;fcv.height=h}
   fcv.style.cssText=`left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${W}px;height:${H}px`;fx.setTransform(dp,0,0,dp,0,0);
-  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/420)));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*2.5))}
+  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*2.5))}
   if(still.matches){for(let i=0;i<TL;i++)flowStep(.07);flowDraw()}else flowRun();
 }
 function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=2+Math.random()*2.5;p.t=[[p.x,p.y]];return p}
@@ -905,9 +909,13 @@ function flowStep(dt){
 function flowDraw(){
   fx.clearRect(0,0,W,H);fx.lineCap='round';fx.lineJoin='round';
   // 跡は古い側ほど薄く。3つの濃さにまとめて描く（1本ずつ描くと重い）
+  // 線の色：等圧線（通常・RPGは白、Evaは黄）と見分けがつく色にし、明るい色の上でも見えるよう暗い縁を付ける
+  const on=lay.fm!=='wind',lt=on&&!THEME&&lay.fm!=='wx',rgb=!on?'255 255 255':EVA?'157 255 122':THEME?'240 228 66':lt?'22 40 92':'255 230 80'; // lt＝明るい色の地図。紺の線に白い縁
   for(const [a,b,al,w] of [[0,.4,.22,1.2],[.4,.75,.5,1.5],[.75,1,.95,1.8]]){fx.beginPath();
     for(const p of PT){const n=p.t.length;if(n<3)continue;const i0=Math.floor((n-1)*a),i1=Math.floor((n-1)*b);if(i1<=i0)continue;fx.moveTo(p.t[i0][0],p.t[i0][1]);for(let i=i0+1;i<=i1;i++)fx.lineTo(p.t[i][0],p.t[i][1])}
-    fx.strokeStyle=`rgb(255 255 255/${al})`;fx.lineWidth=w;fx.stroke()}
+    if(on){fx.strokeStyle=lt?`rgb(255 255 255/${al*.5})`:`rgb(10 20 40/${al*.6})`;fx.lineWidth=w+(lt?1.4:2);fx.stroke()}
+    fx.strokeStyle=`rgb(${rgb}/${al})`;fx.lineWidth=w;fx.stroke()}
+  for(const b of FB)fx.clearRect(b[0],b[1],b[2]-b[0],b[3]-b[1]); // 地名・数字・高低の印の上には描かない
 }
 function flowRun(){
   if(fraf||!WF||!fvis||document.hidden||still.matches)return;flast=0;
@@ -920,7 +928,7 @@ function draw(){
   measure();if(!W)return;
   const wx=lay.fm==='wx',wind=lay.fm==='wind',plain=wx||wind;C=wx?{...TH,...TH.wx}:wind?{...TH,halo:'rgb(0 0 0/.8)',me:TH.wx.me||TH.me,dotl:TH.wx.dotl||TH.dotl}:TH;
   // 天気図は気圧配置だけを見せる。ほかの線・矢印の設定は変えず、描くときだけ外す
-  const show=plain?{cold:0,u5:0,isob:0,hl:0,bd:0,wl:'off'}:lay;
+  const show=plain?{cold:0,u5:0,isob:0,hl:0,bd:0,wl:'off'}:lay.fl?{...lay,wl:'off'}:lay; // 流れを出しているときは、同じことを示す矢印は描かない
   const dpr=window.devicePixelRatio||1;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px'}
   ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -943,7 +951,7 @@ function draw(){
   if(lw&&lj)lw.f=seamOut(wd,tk(lw)+'j'+jp.D.at+':'+tk(lj),lw.f,jp,lj.f); // 広域は、全国の枠の外側で全国に合わせる
   // 1) 色の面と陸
   let anySD=false;
-  flowSet(wind?windField(layers.map(L=>L.d===ov&&L.f?[2,L]:L.d===jp&&L.f?[1,L]:L.d===wd&&L.f?[0,L]:null).filter(Boolean)):null); // 風の色の面と、流れる線のもと
+  const fld=wind||lay.fl?windField(layers.map(L=>L.d===ov&&L.f?[2,L]:L.d===jp&&L.f?[1,L]:L.d===wd&&L.f?[0,L]:null).filter(Boolean),wind):null; // 風速の色の面と、流れる線のもと
   for(const L of layers){
     use(L.d);ctx.save();clipTo(L.clip);const f=L.f;
     if(lay.fm==='cold'&&f&&f.Tu){paint(f.Tu,G,i=>col(f.Tu.a[i]));coast('shade')} // 寒気の色の上では陸を少し暗くするだけ
@@ -1049,6 +1057,7 @@ function draw(){
     :lay.fm==='sst'&&!SST?'海水温のデータがまだ無い（1日1回の自動取得を待つ）':'';
   if(miss){ctx.font='700 15px "Hiragino Sans","Noto Sans JP",sans-serif';const w=ctx.measureText(miss).width+20;
     ctx.fillStyle='rgb(255 255 255/.92)';ctx.fillRect(W/2-w/2,12,w,30);ctx.fillStyle='#c41a10';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(miss,W/2,27)}
+  FB=boxes;flowSet(lay.fl?fld:null);
   readout();stamp();markSel();
 }
 // スキー場の点。注目は赤い輪で先に場所を取る。寄って見ているときは名前も出す（右・左・上・下の順に空きを探す）
@@ -1088,6 +1097,7 @@ function readout(){
   const I={j:[J,''],t:['地上',t2==null?'–':fmt(t2)+'℃'],u:['上空1500m',fmt(v)+'℃'],g:['上空5500m',g5==null?'–':fmt(g5)+'℃'],p:['気圧',p!=null?Math.round(p)+'hPa':'–'],r:['降水 3h',r==null?'–':f1(r+sn/0.7)+'mm'],s:['降雪 3h',sn==null?'–':f1(sn)+'cm'],
     d:['積雪',fD.length?Math.round(mx(fD)||0)+'cm':'出ない'],w8:['風 1500m',fW?wdesc(mx(fW.u8),mx(fW.v8)):'–'],w10:['風 地上',fW?wdesc(mx(fW.u10),mx(fW.v10)):'–']};
   const it={wx:['t','w10'],wind:['t','p'],cold:['j','t','g','p','w8'],sn:['s','d','w10'],t2:['u','p','w10'],pcp:['r','s','w10'],sd:['d','s','w10'],sst:['p','w8'],off:['p','w8','w10']}[lay.fm]||['p'];
+  if(lay.fl&&lay.fm!=='wind'){const w=lay.wf==='up'?'w8':'w10',o=lay.wf==='up'?'w10':'w8',i=it.indexOf(o);if(!it.includes(w))i<0?it.push(w):it[i]=w} // 流れと同じ高さの風を数字でも出す
   $('nows').innerHTML=it.map(x=>{const [k,y]=I[x];return `<span>${esc(k)}${y?` <b>${esc(y)}</b>`:''}</span>`}).join('');
 }
 function stamp(){
@@ -1188,8 +1198,8 @@ function legUI(){
   for(const e of document.querySelectorAll('[data-leg]'))e.hidden=!e.dataset.leg.split(' ').includes(lay.fm);
   $('legnone').hidden=lay.fm!=='off';
   for(const e of document.querySelectorAll('[data-on]'))e.hidden=lay.fm==='wx'||lay.fm==='wind'||!lay[e.dataset.on]; // 消している線の説明は出さない
-  const wx=lay.fm==='wx'||lay.fm==='wind';$('wfr').hidden=lay.fm!=='wind';for(const b of $('wf').children)b.setAttribute('aria-pressed',b.dataset.w===(lay.wf==='up'?'up':'sfc'));for(const k of CHK)$('L_'+k).parentElement.hidden=wx;$('wl').parentElement.hidden=wx;$('legp').hidden=wx; // 天気図・風で効かない設定は出さない
-  $('legw').hidden=wx||lay.wl==='off';$('legw').textContent=lay.wl==='up'?'➜ 上空1500mの風（30m/sで矢印いっぱい）':'➜ 地上の風（15m/sで矢印いっぱい）';
+  const wx=lay.fm==='wx'||lay.fm==='wind';$('L_flow').checked=!!lay.fl;$('wf').hidden=!lay.fl&&lay.fm!=='wind';$('legf').hidden=!lay.fl;for(const b of $('wf').children)b.setAttribute('aria-pressed',b.dataset.w===(lay.wf==='up'?'up':'sfc'));for(const k of CHK)$('L_'+k).parentElement.hidden=wx;$('wl').parentElement.hidden=wx||!!lay.fl;$('legp').hidden=wx; // 天気図・風で効かない設定は出さない
+  $('legw').hidden=wx||!!lay.fl||lay.wl==='off';$('legw').textContent=lay.wl==='up'?'➜ 上空1500mの風（30m/sで矢印いっぱい）':'➜ 地上の風（15m/sで矢印いっぱい）';
   for(const b of $('wl').children)b.setAttribute('aria-pressed',b.dataset.w===lay.wl);
   for(const b of $('fsz').children)b.setAttribute('aria-pressed',+b.dataset.f===FS());
   if(document.documentElement.style.getPropertyValue('--fs')!==String(FS())){document.documentElement.style.setProperty('--fs',FS());TOP0=null} // 上の操作部の高さが変わるので、地図の縦の長さを測り直す
@@ -1233,6 +1243,7 @@ if(wxFirst&&V.span<30)wxWide();
 const fmUI=()=>{for(const b of $('fm').children)b.setAttribute('aria-pressed',b.dataset.m===lay.fm);legUI()};
 $('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;lay.fs=+b.dataset.f;saveLay();try{localStorage.setItem('tenki_fs',lay.fs)}catch(_){};legUI();schedule()});
 $('wl').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wl=b.dataset.w;saveLay();legUI();schedule()});
+$('L_flow').addEventListener('change',e=>{lay.fl=e.target.checked?1:0;saveLay();legUI();schedule()});
 $('wf').addEventListener('click',e=>{const b=e.target.closest('button[data-w]');if(!b)return;lay.wf=b.dataset.w;saveLay();legUI();schedule()});
 // 推移・目盛りの窓。マウス＝合わせている間（窓の上に移っても出したまま）、指＝押している間、キーボード＝選んでいる間
 {
