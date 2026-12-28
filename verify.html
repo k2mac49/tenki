@@ -12,14 +12,14 @@
      出すのは検証結果まで。補正した予報値は出さない（気象業務法の点から）。 -->
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0f141b);--card:light-dark(#fff,#17202b);--ink:light-dark(#111820,#e8eef5);--sub:light-dark(#4f5b68,#a3b0be);--line:light-dark(#dde3ea,#2a3542);
---hit:light-dark(#1a5fd0,#5b97f0);--fa:light-dark(#a85a00,#d98a1f);--ms:light-dark(#a8219a,#e0609a);--big:light-dark(#dbe8fd,#1f3a63);--track:light-dark(#dde3ea,#33404f)}
+--hit:light-dark(#1a5fd0,#5b97f0);--fa:light-dark(#a85a00,#d98a1f);--ms:light-dark(#a8219a,#e0609a);--big:light-dark(#dbe8fd,#1f3a63);--snow:30 105 225;--track:light-dark(#dde3ea,#33404f)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:calc(15px*var(--fs,1.25))/1.55 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip}
 main{max-width:1000px;margin:0 auto;padding:16px}
 h1{font-size:clamp(24px,4vw,34px);line-height:1.2;margin:8px 0}
 h2{font-size:calc(17px*var(--fs,1.25));line-height:1.35;margin:28px 0 8px}
 .sub{color:var(--sub);font-size:calc(13px*var(--fs,1.25))}
-button,a.btn,select{font:inherit;padding:6px 12px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;max-width:100%}
+button,select{font:inherit;padding:6px 12px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;max-width:100%}
 :focus-visible{outline:3px solid var(--hit);outline-offset:2px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -61,6 +61,14 @@ details li{margin:6px 0}
 details p{overflow-wrap:anywhere}
 #err{font-weight:700;color:var(--fa)}
 [hidden]{display:none!important}
+/* 画面の下の切替。map.html・ski-board.html と同じ見た目（変えるときは3つとも揃える） */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;justify-content:center;gap:8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:2px solid var(--line);box-shadow:0 -4px 14px rgb(0 0 0/.14)}
+#nav>*{flex:1 1 0;max-width:300px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;border:2px solid rgb(var(--snow));font-size:min(calc(16px*var(--fs,1)),5.4vw,22px);font-weight:700;white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--card)}
+#nav>[aria-current]{background:rgb(var(--snow));color:#fff}
+@media(max-width:600px){#nav{gap:6px}#nav i{display:none}#nav>*{font-size:min(calc(16px*var(--fs,1)),4.9vw)}} /* 狭い画面は絵を省き、3つでも字を大きく保つ */
+#nav i{font-style:normal}
+#nav a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
@@ -68,7 +76,6 @@ details p{overflow-wrap:anywhere}
 <h1>予報と結果のくらべ</h1>
 <div class="bar">
   <span class="seg" id="fsz" role="group" aria-label="文字の大きさ"><button data-f="1">標準</button><button data-f="1.25">大</button><button data-f="1.5">特大</button></span>
-  <a class="btn" href="map.html">地図</a><a class="btn" href="ski-board.html">降雪ボード</a>
 </div>
 <p id="err" role="status">読み込み中…</p>
 <div id="app" hidden>
@@ -120,6 +127,7 @@ details p{overflow-wrap:anywhere}
   </details>
 </div>
 </main>
+<nav id="nav" aria-label="ページの切替"><a href="map.html"><i>🗾</i>地図</a><a href="ski-board.html"><i>⛷️</i>降雪ボード</a><span aria-current="page"><i>✅</i>答え合わせ</span></nav>
 <script src="common.js"></script>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
