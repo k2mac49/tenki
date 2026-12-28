@@ -884,9 +884,10 @@ function windField(ls,fill){ // fill＝風速の色も塗る
   oc.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(wcv,-FST/2,-FST/2,nx*FST,ny*FST);
   return out;
 }
+// FSP＝風1m/sあたり1秒に進む画素数（はじめ5だったが、速すぎるとの指摘で約3分の1に。2026-12-28）。FGAP＝跡を残す間隔（秒）。TL×FGAP＝跡の長さ
 // 線は粒を風に乗せて動かし、通った跡を描く。地図とは別の重ね絵にして、地図は描き直さない。
 // 見えていないとき・別の表示のときは止め、1秒30コマに抑える（電池のため）。端末が「動きを減らす」なら、止まった流線で見せる
-const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,still=matchMedia('(prefers-reduced-motion:reduce)');
+const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,FSP=1.6,FGAP=.09,still=matchMedia('(prefers-reduced-motion:reduce)');
 let FB=[],WF=null,PT=null,fraf=0,flast=0,fvis=true;
 new IntersectionObserver(e=>{fvis=e[e.length-1].isIntersecting;flowRun()}).observe(cv);
 document.addEventListener('visibilitychange',flowRun);still.addEventListener('change',()=>{PT=null;schedule()});
@@ -895,16 +896,18 @@ function flowSet(f){
   const dp=Math.min(2,devicePixelRatio||1),w=Math.round(W*dp),h=Math.round(H*dp);
   if(fcv.width!==w||fcv.height!==h){fcv.width=w;fcv.height=h}
   fcv.style.cssText=`left:${cv.offsetLeft}px;top:${cv.offsetTop}px;width:${W}px;height:${H}px`;fx.setTransform(dp,0,0,dp,0,0);
-  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*2.5))}
-  if(still.matches){for(let i=0;i<TL;i++)flowStep(.07);flowDraw()}else flowRun();
+  if(!PT||!old||old.id!==f.id){const n=Math.round(Math.max(150,Math.min(900,W*H/(lay.fm==='wind'?420:650))));PT=[];for(let i=0;i<n;i++)PT.push(born({},Math.random()*4))}
+  if(still.matches){for(let i=0;i<TL;i++)flowStep(FGAP);flowDraw()}else flowRun();
 }
-function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=2+Math.random()*2.5;p.t=[[p.x,p.y]];return p}
+function born(p,age){p.x=Math.random()*W;p.y=Math.random()*H;p.a=age||0;p.life=4+Math.random()*4;p.g=0;p.t=[[p.x,p.y],[p.x,p.y]];return p}
 function flowStep(dt){
   const f=WF;for(const p of PT){p.a+=dt;const x=p.x/FST,y=p.y/FST,i=Math.floor(x),j=Math.floor(y);
     if(p.a>p.life||i<0||j<0||i>=f.nx-1||j>=f.ny-1||p.x>W||p.y>H){born(p);continue}
     const s=x-i,t=y-j,k=j*f.nx+i,m=A=>(A[k]*(1-s)+A[k+1]*s)*(1-t)+(A[k+f.nx]*(1-s)+A[k+f.nx+1]*s)*t,u=m(f.u),v=m(f.v);
     if(u!==u||v!==v){born(p);continue}
-    p.x+=u*5*dt;p.y-=v*5*dt;p.t.push([p.x,p.y]);if(p.t.length>TL)p.t.shift()}
+    p.x+=u*FSP*dt;p.y-=v*FSP*dt;
+    // 先頭はいつも今の位置。前の点から FGAP 秒たったら点を1つ足す（毎コマ足すと、遅いぶん跡が短くなるため）
+    p.g+=dt;if(p.g>=FGAP){p.g=0;p.t.push([p.x,p.y]);if(p.t.length>TL)p.t.shift()}else p.t[p.t.length-1]=[p.x,p.y]}
 }
 function flowDraw(){
   fx.clearRect(0,0,W,H);fx.lineCap='round';fx.lineJoin='round';
