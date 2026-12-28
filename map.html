@@ -72,6 +72,11 @@ select{font:inherit;min-height:44px;padding:6px 10px;border-radius:8px;border:1p
 #nows{display:grid;grid-template-columns:repeat(auto-fill,minmax(10.5em,1fr));gap:2px 12px}
 #nows span{white-space:nowrap}
 #nows b{font-weight:700;color:var(--ink)}
+/* 時刻のボタン：左が過去・右が未来。外側ほど大きく動く */
+#step{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:460px;margin-top:8px}
+#step button{padding:4px 2px;font-size:min(calc(15px*var(--fs,1)),4.1vw,20px);white-space:nowrap;letter-spacing:0}
+#step #nowb{font-weight:700}
+#play{flex:none;min-width:6.6em;white-space:nowrap}
 #ctl{display:flex;gap:8px;align-items:center;margin:8px 0}
 #ctl input{flex:1;height:44px;accent-color:rgb(var(--snow))}
 .strip{display:flex;height:30px;border-radius:6px;overflow:hidden;cursor:pointer;border:1px solid var(--line);background:light-dark(#fff,#0b1016)}
@@ -177,12 +182,17 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
   <div>
     <div id="now">–</div>
     <div class="sub" id="nows"></div>
-    <div id="ctl">
-      <button id="prev" aria-label="1時間前">◀</button>
-      <button id="play" aria-label="再生">▶︎ 再生</button>
-      <button id="next" aria-label="1時間後">▶</button>
+    <div id="step" role="group" aria-label="時刻を動かす">
+      <button id="dprev" aria-label="1日前">◀ 1日</button>
+      <button id="prev" aria-label="1時間前">◀ 1時間</button>
+      <button id="nowb" aria-label="今の時刻へ">今</button>
+      <button id="next" aria-label="1時間後">1時間 ▶</button>
+      <button id="dnext" aria-label="1日後">1日 ▶</button>
     </div>
-    <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻" style="width:100%;height:44px;accent-color:rgb(var(--snow))">
+    <div id="ctl">
+      <button id="play" aria-label="再生">▶︎ 再生</button>
+      <input id="slider" type="range" min="0" max="0" value="0" aria-label="時刻">
+    </div>
     <div id="wfr"><label><input type="checkbox" id="L_flow">風の流れ</label><span id="wf" class="seg" role="group" aria-label="風の高さ" hidden><button data-w="sfc">地上</button><button data-w="up">上空1500m</button></span></div>
     <div id="peek">
       <button class="pk" data-pop="popT">推移</button><button class="pk" data-pop="popL">目盛り</button>
@@ -883,10 +893,10 @@ function windField(ls,fill){ // fill＝風速の色も塗る
   oc.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(wcv,-FST/2,-FST/2,nx*FST,ny*FST);
   return out;
 }
-// FSP＝風1m/sあたり1秒に進む画素数（はじめ5だったが、速すぎるとの指摘で1.6→1と2回落とした。2026-12-28）。FGAP＝跡を残す間隔（秒）。TL×FGAP＝跡の長さ
+// 線の速さ（画素/秒）＝FMIN＋FSP×風速。FMIN は、弱い風でも動いていると分かるための最低の速さ（地上の風は弱い所が多く、止まって見えたため）。FSP は（はじめ5だったが、速すぎるとの指摘で1.6→1と2回落とし、FMIN を足した。2026-12-28）。FGAP＝跡を残す間隔（秒）。TL×FGAP＝跡の長さ
 // 線は粒を風に乗せて動かし、通った跡を描く。地図とは別の重ね絵にして、地図は描き直さない。
 // 見えていないとき・別の表示のときは止め、1秒30コマに抑える（電池のため）。端末が「動きを減らす」なら、止まった流線で見せる
-const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,FSP=1,FGAP=.14,still=matchMedia('(prefers-reduced-motion:reduce)');
+const fcv=$('flow'),fx=fcv.getContext('2d'),TL=14,FMIN=9,FSP=.9,FGAP=.14,still=matchMedia('(prefers-reduced-motion:reduce)');
 let FB=[],WF=null,PT=null,fraf=0,flast=0,fvis=true;
 new IntersectionObserver(e=>{fvis=e[e.length-1].isIntersecting;flowRun()}).observe(cv);
 document.addEventListener('visibilitychange',flowRun);still.addEventListener('change',()=>{PT=null;schedule()});
@@ -904,7 +914,7 @@ function flowStep(dt){
     if(p.a>p.life||i<0||j<0||i>=f.nx-1||j>=f.ny-1||p.x>W||p.y>H){born(p);continue}
     const s=x-i,t=y-j,k=j*f.nx+i,m=A=>(A[k]*(1-s)+A[k+1]*s)*(1-t)+(A[k+f.nx]*(1-s)+A[k+f.nx+1]*s)*t,u=m(f.u),v=m(f.v);
     if(u!==u||v!==v){born(p);continue}
-    p.x+=u*FSP*dt;p.y-=v*FSP*dt;
+    const sp=Math.hypot(u,v),c=sp<.3?0:(FMIN+FSP*sp)/sp;p.x+=u*c*dt;p.y-=v*c*dt;
     // 先頭はいつも今の位置。前の点から FGAP 秒たったら点を1つ足す（毎コマ足すと、遅いぶん跡が短くなるため）
     p.g+=dt;if(p.g>=FGAP){p.g=0;p.t.push([p.x,p.y]);if(p.t.length>TL)p.t.shift()}else p.t[p.t.length-1]=[p.x,p.y]}
 }
@@ -1217,6 +1227,10 @@ const tpos=()=>cur()+tm/60;
 function stop(){if(timer){cancelAnimationFrame(timer);timer=null}$('play').textContent='▶︎ 再生'}
 $('prev').addEventListener('click',()=>{stop();go(tm?cur():cur()-1)}); // 推定の途中なら、まずその時刻ちょうどへ
 $('next').addEventListener('click',()=>{stop();go(cur()+1)});
+// 1日：同じ時刻のまま前後の日へ（端を超えるときは端で止まる）。今：開いたときと同じ、今の時刻へ
+$('dprev').addEventListener('click',()=>{stop();goPos(tpos()-24)});
+$('dnext').addEventListener('click',()=>{stop();goPos(tpos()+24)});
+$('nowb').addEventListener('click',()=>{stop();tkey=null;initT();if(cardS)openCard(cardS);schedule()});
 // 再生：1時間を0.25秒で流し、その間は分単位で推定してなめらかに動かす（10日で約1分）
 const HOURMS=250;
 $('play').addEventListener('click',()=>{
