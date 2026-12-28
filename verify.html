@@ -98,7 +98,8 @@ body{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
       <li>「実際に降った」は、一番近い気象庁アメダスの1日の降雪量です。件数に数えるのは、10km以内・標高差500m以内に観測点がある所だけです。</li>
       <li>観測点は麓が多く、山の上より雪が少なめに出がちです。予報の線のほうが高くても、そのせいかもしれません。</li>
       <li>件数は、場所の数×日数です。同じ寒波を何か所分も数えています。</li>
-      <li>「予報の◯%」は、実際の降雪量÷予報です。100%なら予報どおり、100%より大きいと予報より多く降っています。観測点とスキー場の場所や高さの違いも含んだ数字です。</li>
+      <li>「予報の何％降った？」は、実際の降雪量÷予報です。100がぴったり、200は予報の2倍、0は予報が出たのに降らなかった日です。予報が5cm未満の日は、割合が大きく振れるので点を出しません。三角は260%を超えた日です。観測点とスキー場の場所や高さの違いも含んだ数字です。</li>
+      <li>期間の合計は、多い外れと少ない外れが打ち消し合い、当たって見えることがあります。</li>
       <li>雪が1日ずれただけでも、件数では外れになります。グラフなら、山が横にずれて見えます。</li>
       <li>点線の「これから」は、Open-Meteo の予報をそのまま出しています。過去の外れ方に合わせた補正はしていません。</li>
     </ul>
@@ -223,14 +224,25 @@ function drawLine(){
   for(const q of runs(a))s+=`<polygon points="${q[0][0]},${Y(0)} ${pt(q)} ${q[q.length-1][0]},${Y(0)}" fill="var(--real)" opacity=".18"/><polyline points="${pt(q)}" fill="none" stroke="var(--real)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
   for(const q of runs(f))s+=`<polyline points="${pt(q)}" fill="none" stroke="var(--fc)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`+q.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${D.length>16?3:4.5}" fill="var(--fc)" stroke="var(--card)" stroke-width="${D.length>16?1:2}"/>`).join('');
   for(const q of runs(g))s+=`<polyline points="${pt(q)}" fill="none" stroke="var(--fc)" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>`+q.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${D.length>30?2.5:4}" fill="var(--card)" stroke="var(--fc)" stroke-width="2"/>`).join('');
-  s+='<g id="lcur"></g>';svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';svg.innerHTML=s;
-  svg.setAttribute('aria-label',`${n}の日ごとの降雪。実際と${ls.lead}日前の予報、これからの予報`);
-  ls.P={D,a,f,g,past,X,Y,T,H,B,W,st};
+  // ---- 下の段：予報の何％降ったか（100＝ぴったり）。2倍と半分が同じ幅に見えるよう対数の目盛りにし、0％だけ一番下に置く ----
+  const RR=D.map((d,i)=>a[i]!=null&&f[i]!=null&&f[i]>=RMIN?a[i]/f[i]*100:null),PC='light-dark(#00875a,#3fc48f)',RX=260; // RX＝これを超えたら三角で「もっと上」
+  const PH=Math.round(z*9),y0=H+z*2.3,b0=y0+PH-z*.2,Yr=v=>v<=0?b0:y0+z*.6+(PH-z*2.2)*(.5-Math.log2(Math.max(38,Math.min(RX,v))/100)/2.8);
+  s+=`<text x="4" y="${H+z*1.4}" font-size="${z}" font-weight="700" fill="var(--ink)">予報の何％降った？</text>`;
+  for(const [v,w] of [[200,'2倍'],[100,'ぴったり'],[50,'半分'],[0,'降らず']])s+=`<line x1="${L}" x2="${W-r+6}" y1="${Yr(v)}" y2="${Yr(v)}" stroke="${v===100?'var(--ink)':'var(--line)'}" stroke-width="${v===100?1.5:1}"/><text x="${L-6}" y="${Yr(v)+z*.35}" text-anchor="end" font-size="${z}" fill="var(--sub)">${v}</text><text x="${W-r+4}" y="${Yr(v)-4}" text-anchor="end" font-size="${z}" fill="var(--sub)">${w}</text>`;
+  // 点だけでも上か下か分かるよう「ぴったり」の線から柱を立てる。続いた日は実線、間が空いた所は細い点線でつなぐ
+  const rp=RR.map((v,i)=>v==null?null:[X(i),Yr(v),i,v]).filter(Boolean);
+  rp.forEach((p,k)=>{s+=`<line x1="${p[0]}" x2="${p[0]}" y1="${Yr(100)}" y2="${p[1]}" style="stroke:${PC}" stroke-width="6" opacity=".25"/>`;const m=rp[k-1];if(m)s+=`<line x1="${m[0]}" y1="${m[1]}" x2="${p[0]}" y2="${p[1]}" style="stroke:${PC}" stroke-linecap="round" ${p[2]-m[2]===1?'stroke-width="3"':'stroke-width="1.5" stroke-dasharray="1 5"'}/>`});
+  for(const p of rp)s+=p[3]>RX?`<path d="M${p[0]-6} ${p[1]+4}h12l-6 -11z" style="fill:${PC}"/>`:`<circle cx="${p[0]}" cy="${p[1]}" r="5" style="fill:${p[3]<=0?'var(--card)':PC};stroke:${p[3]<=0?PC:'var(--card)'}" stroke-width="${p[3]<=0?2.5:2}"/>`;
+  if(!rp.length)s+=`<text x="${L+8}" y="${Yr(100)-6}" font-size="${z}" fill="var(--sub)">まだありません</text>`;
+  const H2=Math.round(b0+z*.8+4);
+  s+='<g id="lcur"></g>';svg.setAttribute('viewBox',`0 0 ${W} ${H2}`);svg.style.height=H2+'px';svg.innerHTML=s;
+  svg.setAttribute('aria-label',`${n}の日ごとの降雪。実際と${ls.lead}日前の予報、これからの予報。下の段は、実際の雪が予報の何％だったか（100がぴったり）`);
+  ls.P={D,a,f,g,past,X,Y,T,H,B,W,st,r0:Yr(RX),r1:b0};
   if(!ls.touch||!D.includes(ls.sel)){const w=i=>(a[i]??-1)+(f[i]==null?-1000:0);ls.sel=D[D.reduce((m,_,i)=>i<past&&w(i)>w(m)?i:m,0)]} // 自分で選ぶまでは、予報の記録がある中でいちばん降った日を指す
   pickDay(D.indexOf(ls.sel));
   // 実測と予報の両方がある日だけを足して、期間の合計で比べる（1日ずれや小さい日の振れに強い）
   let sa=0,sf=0,sn=0;D.forEach((d,i)=>{if(a[i]!=null&&f[i]!=null){sa+=a[i];sf+=f[i];sn++}});
-  $('lsum').innerHTML=sn&&sf>=RMIN?`<span>この${sn}日間の合計</span><b class="big">予報の${Math.round(sa/sf*100)}%</b><span>実際 ${Math.round(sa)}cm ／ ${ls.lead}日前の予報 ${Math.round(sf)}cm</span>`:'';
+  $('lsum').innerHTML=sn&&sf>=RMIN?`<span>この${sn}日間の合計</span><b class="big">予報の${Math.round(sa/sf*100)}%</b><span>実際 ${Math.round(sa)}cm ／ ${ls.lead}日前の予報 ${Math.round(sf)}cm</span><span class="sub">多め・少なめの目安です。日ごとの当たりとは別です。</span>`:'';
   $('lsum').hidden=!(sn&&sf>=RMIN);
   // 観測点が遠い・低い（標高差が分からないときも）ときは、線がずれて見えることを先に断る
   const nt=$('lnote'),far=!st||st.df==null||st.df>=300||st.km>10;nt.className='note'+(far?' warn':'');
@@ -244,7 +256,7 @@ const RMIN=5;
 const rate=(a,f)=>a==null||f==null?'':f>=RMIN?`<span class="rt">予報の <b>${Math.round(a/f*100)}%</b> 降った</span>`:f<1&&a<1?'<span class="rt">予報どおり、ほぼ降らず</span>':`<span class="rt">（予報が${RMIN}cm未満の日は％を出しません）</span>`;
 function pickDay(i){
   const p=ls.P;if(!p)return;i=Math.max(0,Math.min(p.D.length-1,i));ls.sel=p.D[i];const x=p.X(i),d=ls.sel;
-  $('lcur').innerHTML=`<line x1="${x}" x2="${x}" y1="${p.T}" y2="${p.H-p.B}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>`+[[p.a[i],'--real'],[p.f[i]??p.g[i],'--fc']].map(([v,c])=>v==null?'':`<circle cx="${x}" cy="${p.Y(v)}" r="7" fill="var(${c})" stroke="var(--card)" stroke-width="2.5"/>`).join('');
+  $('lcur').innerHTML=`<line x1="${x}" x2="${x}" y1="${p.T}" y2="${p.H-p.B}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/><line x1="${x}" x2="${x}" y1="${p.r0}" y2="${p.r1}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>`+[[p.a[i],'--real'],[p.f[i]??p.g[i],'--fc']].map(([v,c])=>v==null?'':`<circle cx="${x}" cy="${p.Y(v)}" r="7" fill="var(${c})" stroke="var(--card)" stroke-width="2.5"/>`).join('');
   const fu=i>=p.past,off=Math.round((Date.parse(d)-Date.parse(new Date(Date.now()+9*3600e3).toISOString().slice(0,10)))/864e5); // 今日（日本時間）から何日先か
   $('lread').innerHTML=`<span class="d">${md(d)}（${wd(d)}）${fu?`　${off<0?'':off===0?'今日':off===1?'明日':off+'日先'}`:''}</span><span><i style="background:var(--real)"></i>実際に降った</span><b>${!p.st?'観測点なし':!fu?cm(p.a[i]):off<0?'結果待ち':'これから'}</b><span><i style="background:var(--fc)"></i>${fu&&d>=GD?`${md(GD)}朝の予報`:`${ls.lead}日前の予報`}</span><b>${cm(p.f[i]??p.g[i])}</b>${rate(p.a[i],p.f[i])}`;
 }
