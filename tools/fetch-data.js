@@ -168,7 +168,9 @@ async function ski(last) {
   // ローカル：公開中のものが新しければ使い回す。取れなかったら公開中のものを引き継ぐ（それも無ければ空＝ページは「データなし」）
   let locAt = null;
   const lastOf = n => { if (!last || !Array.isArray(last.names)) return null; const i = last.names.indexOf(n); return i >= 0 ? last.raw[i] : null; };
-  const fresh = last && last.locAt && Date.now() - last.locAt < LOC_REUSE && LOC.every(s => lastOf(s.n));
+  // 位置を直したときは、時間内でも取り直す（名前だけで使い回すと、前の位置の予報が残る）
+  const moved = s => { const p = last.spots && last.spots[last.names.indexOf(s.n)]; return !p || p[0] !== s.lat || p[1] !== s.lon; };
+  const fresh = last && last.locAt && Date.now() - last.locAt < LOC_REUSE && LOC.every(s => lastOf(s.n) && !moved(s));
   if (fresh) { locAt = last.locAt; LOC.forEach(s => byName.set(s.n, lastOf(s.n))); log(`  ローカル${LOC.length}か所：公開中のもの（${Math.round((Date.now() - last.locAt) / 60e3)}分前）を使い回す`); }
   else {
     try {
