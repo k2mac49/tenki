@@ -48,7 +48,8 @@ button:hover,a.btn:hover{background:#2a1200!important}
 h2{font-family:var(--min);font-weight:900;color:#fff;border-left:6px solid #ff6a00;padding-left:8px;letter-spacing:.04em}
 a{color:#ff9b1a}
 .seg button{white-space:nowrap;letter-spacing:0;padding-left:11px;padding-right:11px}
-@media(max-width:600px){.ev-tag{letter-spacing:.12em;font-size:10px}.ev-en{letter-spacing:.12em;font-size:10px}.seg button{padding-left:8px;padding-right:8px}
+@media(max-width:600px){.ev-tag{letter-spacing:.12em;font-size:10px}.seg button{padding-left:8px;padding-right:8px}
+  .ev-en{display:none}.ev-big{font-size:44px} /* スマホでは飾りの英字の行を省き、地図を上へ */
   #find{padding-left:64px}#find::before{width:52px;font-size:16px}}`;
 
 // 地図だけ

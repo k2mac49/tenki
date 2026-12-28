@@ -20,15 +20,24 @@ button,a.btn{font:inherit;padding:8px 16px;min-height:40px;border-radius:8px;bor
 #find b{color:rgb(var(--snow))}
 table{border-collapse:collapse;font-size:calc(13px*var(--fs,1))}
 #grid th,#grid td{border:1px solid var(--line);padding:4px 6px;text-align:center;white-space:nowrap}
-#grid th:first-child,#grid td:first-child{position:sticky;left:0;background:var(--card);text-align:left;z-index:1}
+#grid th:first-child,#grid td:first-child{position:sticky;left:-12px;background:var(--card);text-align:left;z-index:1}
 #grid tbody tr{cursor:pointer}
 #grid tbody tr.sel td:first-child{color:rgb(var(--snow));font-weight:700}
-#grid .past{opacity:.55}
+/* 過去の列は塗りを薄く・字を細くして分ける。全体を透かすと字まで薄くなって読めないので、透かすのは天気の絵だけ */
+#grid td.past .s{font-weight:400}
+#grid td.past .w{opacity:.6}
+#grid th.past{font-weight:400}
+#grid td.dk,#grid td.dk .s,#grid td.dk .t{color:#000;text-shadow:none}
+#grid td.lt,#grid td.lt .s,#grid td.lt .t{color:#fff}
 #grid .today{outline:2px solid var(--ink);outline-offset:-2px}
 .s{font-size:calc(15px*var(--fs,1));font-weight:700;display:block}
-.t{font-size:calc(11px*var(--fs,1));display:block;opacity:.85}
+.t{font-size:calc(11px*var(--fs,1));display:block}
 .star{color:var(--acc)}
 .rain{color:var(--rain);font-weight:700}
+/* ★と「雨」は、マスの塗りの濃さに関係なく読めるよう、地の色を敷いた札にする */
+:root{--mk:light-dark(#fff,#0b1016);--mkstar:light-dark(#c5140b,#ff7a6e);--mkrain:light-dark(#7a4a00,#ffc04d)}
+span.star,span.rain{display:inline-block;background:var(--mk);color:var(--mkstar);border-radius:2px;box-shadow:0 0 0 1px var(--mk);line-height:1.15;text-shadow:none} /* 札の縁は影で描き、列の幅を増やさない（PCで表がはみ出すため） */
+span.rain{color:var(--mkrain)}
 .dow0{color:var(--acc)}.dow6{color:rgb(var(--snow))}
 #chart{width:100%;height:calc(260px + 40px*(var(--fs,1) - 1));display:block}
 #detail table{width:100%}
@@ -237,9 +246,35 @@ function head(t){
 function cls(t){return t<today?'past':t===today?'today':''}
 function md(t){const d=new Date(t+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]})`}
 
+// マスの字の色：塗りを下地に重ねた色を求め、黒と白のうち明暗差が大きいほうを使う（どの濃さでも約4.5以上になる）。
+// 見た目（通常・Eva・RPG・端末の暗い表示）ごとに色が違うので、CSS から実際の色を読む
+const probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
+const rgbOf=c=>{probe.style.color='';probe.style.color=c;return (getComputedStyle(probe).color.match(/[\d.]+/g)||[0,0,0]).slice(0,3).map(Number)};
+const lum=c=>{const [r,g,b]=c.map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
+let inks={};
+function cellFill(rgb,a,t){
+  if(t<today)a*=.5; // 過去の列は塗りを半分の濃さに
+  const f=inks[rgb]||(inks[rgb]=rgbOf(`rgb(${rgb})`)),b=inks.card||(inks.card=rgbOf('var(--card)'));
+  const l=lum(f.map((v,i)=>v*a+b[i]*(1-a)));
+  return [(l+.05)/.05>1.05/(l+.05)?'dk':'lt',`background:rgb(${rgb}/${a.toFixed(2)})`];
+}
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(ALL)render()});
+
+// 表の横の位置。今日の列が、固定してある地点名のすぐ右に来る位置を基準にする
+const scr=$('grid').parentElement;
+const gap=()=>{const h=$('grid').querySelector('th.today'),n=$('grid').querySelector('th');return h&&n?h.getBoundingClientRect().left-n.getBoundingClientRect().right:null};
+const setGap=g=>{for(let i=0;i<2;i++){const v=gap();if(v!=null)scr.scrollLeft+=v-g}}; // 固定の列は送ると位置が変わるので、合わせ直す
+// 今日の列が枠からはみ出すときだけ今日へ送る（PCのように全部見えるなら動かさない）。過去の列は左へ戻れば見られる
+function toToday(){
+  scr.scrollLeft=0;const h=$('grid').querySelector('th.today');
+  if(h&&h.getBoundingClientRect().right>scr.getBoundingClientRect().right-8)setGap(0);
+}
+let aimed=false;
+
 let data=[],fd=null;
 function render(){
-  stampText();
+  stampText();inks={};
+  const g0=gap(),left0=scr.scrollLeft; // 切り替えで列の幅が変わっても、見ていた日を保つ
   // ☆を増やしたのに直接取った分に無い場合は取り直す
   const miss=[...favs(),F].filter(s=>!ALL.has(s.n));
   if(miss.length){if(src==='direct'){direct().then(render).catch(e=>{$('err').textContent='取得できなかった（'+e.message+'）'});return}}
@@ -251,9 +286,8 @@ function render(){
   const dates=ref.days.map(x=>x.t);
   // 寒気の行：注目のゲレンデの850hPaの1日の最低
   const coldCell=(v,t)=>{
-    const a=v==null?0:v<=-12?.9:v<=-6?.45:0;
-    const fg=a>.5?'#fff':'inherit';
-    return `<td class="${cls(t)}" style="background:rgb(var(--snow)/${a});color:${fg}"><span class="s">${r0(v)}</span><span class="t">℃</span></td>`;
+    const [k,bg]=cellFill('var(--snow)',v==null?0:v<=-12?.9:v<=-6?.45:0,t);
+    return `<td class="${cls(t)} ${k}" style="${bg}"><span class="s">${r0(v)}</span><span class="t">℃</span></td>`;
   };
   const M=MODES[mode];
   $('gtitle').textContent=M.title;$('mleg').innerHTML=M.leg;$('m2leg').textContent=M.leg2;
@@ -261,13 +295,14 @@ function render(){
   let h=`<thead><tr><th>地点</th><th>${M.col2}</th>${dates.map(t=>`<th class="${cls(t)}">${head(t)}</th>`).join('')}</tr></thead><tbody>`;
   if(fd)h+=`<tr><td>上空の寒気<br><span class="pf">${esc(F.n)}・850hPa最低</span></td><td></td>${dates.map(t=>{const d=fd.days.find(x=>x.t===t);return coldCell(d&&d.t850,t)}).join('')}</tr>`;
   h+=data.map(x=>`<tr data-n="${esc(x.s.n)}" class="${x.s===sel?'sel':''}${x.s===F?' fc':''}"><td>${esc(x.s.n)}<span class="pf">${esc(x.s.pref)}${x.s.note?'・'+esc(x.s.note):''}</span></td><td>${M.v2(x)}</td>${x.days.map(d=>{
-    const [v,a,rgb]=M.cell(d),fg=a>.5?'#fff':'inherit';
+    const [v,a,rgb]=M.cell(d),[k,bg]=cellFill(rgb,a,d.t);
     const mark=d.star?'<span class="star">★</span>':d.wet?'<span class="rain">雨</span>':'';
-    return `<td class="${cls(d.t)}" style="background:rgb(${rgb}/${a.toFixed(2)});color:${fg}" title="${d.wx[1]?d.wx[1]+' ':''}降雪${r1(d.snow)}cm 降水${r1(d.pr)}mm 積雪${d.sd==null?'–':d.sd+'cm'} 突風${r1(d.gust)}m/s"><span class="w">${d.wx[0]}</span><span class="s">${v}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
+    return `<td class="${cls(d.t)} ${k}" style="${bg}" title="${d.wx[1]?d.wx[1]+' ':''}降雪${r1(d.snow)}cm 降水${r1(d.pr)}mm 積雪${d.sd==null?'–':d.sd+'cm'} 突風${r1(d.gust)}m/s"><span class="w">${d.wx[0]}</span><span class="s">${v}${mark}</span><span class="t">${r0(d.tx)}/${r0(d.tn)}</span></td>`;
   }).join('')}</tr>`).join('');
   if(mode==='sd'&&data.length&&!data.some(x=>x.days.some(d=>d.sd!=null)))h+=`<tr><td colspan="${dates.length+2}" id="empty">このデータでは積雪が出ない（モデルが積雪を出していない）。降雪か降水に切り替えて見る。</td></tr>`;
   if(!data.length)h+=`<tr><td colspan="${dates.length+2}" id="empty">☆のゲレンデがない。上の「ゲレンデを選ぶ」で☆を付けると、ここに並ぶ。</td></tr>`;
   $('grid').innerHTML=h+'</tbody>';
+  if(!aimed){if(data.length||fd){toToday();aimed=true}}else if(left0>0&&g0!=null)setGap(g0);
 
   // 見出し（☆のゲレンデについて）
   const fut=data.map(x=>({n:x.s.n,days:x.days.filter(d=>d.t>=today)}));
@@ -306,7 +341,7 @@ const MODES={
     leg:'<span class="sw" style="background:rgb(var(--sdc)/.2)"></span>30cm <span class="sw" style="background:rgb(var(--sdc)/.5)"></span>75cm <span class="sw" style="background:rgb(var(--sdc)/1)"></span>150cm以上',
     leg2:'積雪＝モデルが計算した地面の雪の深さ（実測ではない）。山では少なめに出やすい'}
 };
-$('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;FS=+b.dataset.f;try{localStorage.setItem(FSK,FS)}catch(_){};fsUI();drawChart()});
+$('fsz').addEventListener('click',e=>{const b=e.target.closest('button[data-f]');if(!b)return;FS=+b.dataset.f;try{localStorage.setItem(FSK,FS)}catch(_){};fsUI();if(ALL)toToday();drawChart()});
 fsUI();
 $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;try{localStorage.setItem(MKEY,mode)}catch(e){};if(ALL)render()});
 function detail(){
@@ -337,8 +372,10 @@ function drawChart(){
   s+=`<rect x="${L}" y="${Y(-12)}" width="${W-L-R}" height="${Y(lo)-Y(-12)}" fill="rgb(var(--snow)/.22)"/>`;
   for(let v=Math.ceil(lo/6)*6;v<=hi;v+=6)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-4}" y="${Y(v)+4}" font-size="${fz}" text-anchor="end" fill="var(--sub)">${v}</text>`;
   // 日付
-  const dstep=Math.max(1,Math.ceil(fz*3.4/(X(24)-X(0)))); // 日付の字が重ならない間引き（文字を大きくすると1日の幅に収まらなくなる）
-  iw[0].hours.forEach((h,i)=>{if(h.t.endsWith('T00:00')){const d=new Date(h.t.slice(0,10)+'T00:00:00');s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/>`;if(d.getDate()%dstep===0)s+=`<text x="${X(i)+2}" y="${H-10}" font-size="${fz}" fill="var(--sub)">${d.getMonth()+1}/${d.getDate()}</text>`}});
+  // 日付の字が重ならない間引き。1日の幅は日付の変わり目の間隔から測る（データが1時間ごとでも3時間ごとでも合うように）。今日を必ず出し、そこから等間隔
+  const d0=iw[0].hours.flatMap((h,i)=>h.t.endsWith('T00:00')?[i]:[]),dayW=d0.length>1?X(d0[1])-X(d0[0]):W;
+  const dstep=Math.max(1,Math.ceil(fz*3.1/dayW)),ti=Math.max(0,d0.findIndex(i=>iw[0].hours[i].t.startsWith(today)));
+  iw[0].hours.forEach((h,i)=>{if(h.t.endsWith('T00:00')){const d=new Date(h.t.slice(0,10)+'T00:00:00');s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-dasharray="2 3"/>`;if((d0.indexOf(i)-ti)%dstep===0&&X(i)+2+fz*.6*`${d.getMonth()+1}/${d.getDate()}`.length<=W)s+=`<text x="${X(i)+2}" y="${H-10}" font-size="${fz}" fill="var(--sub)">${d.getMonth()+1}/${d.getDate()}</text>`}});
   // 現在
   const nowKey=`${today}T${pad(now.getHours())}:00`,ni=iw[0].hours.reduce((m,h,i)=>h.t<=nowKey?i:m,-1); // 3時間ごとのデータでも、今に一番近い直前の時刻に線を引く
   if(ni>=0)s+=`<line x1="${X(ni)}" x2="${X(ni)}" y1="${T}" y2="${H-B}" stroke="var(--acc)" stroke-width="2"/><text x="${X(ni)+4}" y="${T+12}" font-size="${fz}" fill="var(--acc)">今</text>`;
