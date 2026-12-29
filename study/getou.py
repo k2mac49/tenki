@@ -11,17 +11,20 @@ import csv, glob, html, json, math, os, subprocess, sys, tempfile, time, urllib.
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-# 式の係数：定数・√降水mm・平均気温・0℃を超えた分・√降水×気温÷10。a＝1日先用、b＝3日先用。1: 5: 10: … ＝その cm 以上降る確率の式
+# 式の係数：定数・√降水mm・平均気温・0℃を超えた分・√降水×気温÷10。a＝1日先用、b＝3日先用、c＝1日先用に湿度%と地上の風（東向き・北向きの成分m/s）を足したもの。1: 5: 10: … ＝その cm 以上降る確率の式
 SPOT = {
     '夏油': dict(rec='夏油高原', at=(39.2355, 140.897, 900), foot='湯田',
         a={1: (-.512, .842, -.052, -.157, -1.308), 5: (-2.352, 1.042, .051, -.535, -1.495), 10: (-3.296, .974, .024, -.753, -1.085), 20: (-4.746, .834, -.117, -.996, -.489), 30: (-6.116, .829, -.217, -.868, .018)},
-        b={1: (-.543, .794, -.095, -.142, -1.022), 5: (-2.096, .918, -.041, -.498, -.932), 10: (-2.901, .872, -.059, -.671, -.642), 20: (-4.275, .797, -.123, -.993, -.353), 30: (-5.423, .737, -.150, -.806, -.054)}),
+        b={1: (-.543, .794, -.095, -.142, -1.022), 5: (-2.096, .918, -.041, -.498, -.932), 10: (-2.901, .872, -.059, -.671, -.642), 20: (-4.275, .797, -.123, -.993, -.353), 30: (-5.423, .737, -.150, -.806, -.054)},
+        c={1: (-0.1084, 0.8269, -0.0568, -0.1924, -1.2109, -0.0083, 0.2818, 0.2673), 5: (-1.2716, 1.0982, 0.0435, -0.5826, -1.289, -0.0212, 0.3711, 0.1787), 10: (-0.0973, 1.1241, 0.015, -0.7784, -0.8868, -0.05, 0.2891, 0.112), 20: (1.3297, 1.1117, -0.1293, -1.0101, -0.2639, -0.0895, 0.1686, -0.0269), 30: (1.1847, 1.1779, -0.233, -0.8898, 0.3281, -0.1096, 0.1844, -0.1789)}),
     '安比': dict(rec='安比高原', at=(39.99, 140.97, 900), foot='岩手松尾',
         a={1: (-.492, .778, -.038, -.206, -1.197), 5: (-2.722, 1.056, .052, -.619, -1.123), 10: (-4.048, 1.060, .114, -.764, -1.164), 20: (-6.432, 1.139, .014, -.643, -.662), 30: (-8.010, 1.139, .035, -.582, -.503)},
-        b={1: (-.624, .795, -.045, -.188, -1.057), 5: (-2.669, 1.022, .005, -.586, -.686), 10: (-3.888, 1.075, .021, -.884, -.494), 20: (-6.048, 1.145, -.031, -.887, -.306), 30: (-7.783, 1.186, .040, -.618, -.470)}),
+        b={1: (-.624, .795, -.045, -.188, -1.057), 5: (-2.669, 1.022, .005, -.586, -.686), 10: (-3.888, 1.075, .021, -.884, -.494), 20: (-6.048, 1.145, -.031, -.887, -.306), 30: (-7.783, 1.186, .040, -.618, -.470)},
+        c={1: (-1.7285, 0.7312, -0.0402, -0.2534, -1.1741, 0.015, 0.1151, 0.3193), 5: (-3.3702, 1.065, 0.0523, -0.6639, -1.016, 0.0047, 0.1884, 0.2041), 10: (-3.4843, 1.1182, 0.1063, -0.7914, -1.0619, -0.0113, 0.1359, 0.2032), 20: (-7.8068, 1.158, -0.0057, -0.6522, -0.5291, 0.0129, 0.1619, 0.1466), 30: (-6.9597, 1.2347, 0.0442, -0.6112, -0.4111, -0.0192, 0.1545, 0.0848)}),
     '下倉': dict(rec='八幡平リゾート 下倉', at=(39.899, 140.957, 605), foot='岩手松尾',
         a={1: (-.520, .788, -.033, -.226, -1.188), 5: (-2.705, 1.061, .059, -.642, -1.126), 10: (-4.019, 1.069, .107, -.785, -1.111), 20: (-6.245, 1.105, .008, -.662, -.644), 30: (-7.766, 1.106, -.007, -.641, -.384)},
-        b={1: (-.669, .801, -.044, -.199, -1.037), 5: (-2.670, 1.023, .004, -.596, -.681), 10: (-3.873, 1.074, .014, -.859, -.487), 20: (-5.858, 1.103, -.025, -.899, -.351), 30: (-7.378, 1.106, .039, -.677, -.455)}),
+        b={1: (-.669, .801, -.044, -.199, -1.037), 5: (-2.670, 1.023, .004, -.596, -.681), 10: (-3.873, 1.074, .014, -.859, -.487), 20: (-5.858, 1.103, -.025, -.899, -.351), 30: (-7.378, 1.106, .039, -.677, -.455)},
+        c={1: (-1.7084, 0.7389, -0.0335, -0.2733, -1.1563, 0.0144, 0.1256, 0.3205), 5: (-3.2915, 1.0694, 0.0606, -0.6861, -1.0253, 0.004, 0.1897, 0.1971), 10: (-3.3767, 1.1262, 0.0993, -0.8039, -1.0087, -0.0122, 0.1354, 0.1989), 20: (-6.5309, 1.1637, -0.0283, -0.6701, -0.4603, -0.0016, 0.1465, 0.1259), 30: (-5.2793, 1.2329, -0.0016, -0.6376, -0.2993, -0.0381, 0.1416, 0.0925)}),
 }
 # 上限：試験で高い確率が出た日でも、実際に降ったのはこの割合まで。4日先からは確かめていないので、さらに控える（仮）
 TOP = {1: (1, 1), 5: (1, 1), 10: (.75, .68), 20: (.40, .30), 30: (.15, .10)}
@@ -30,7 +33,11 @@ US = .61    # アメリカは多めに出るので、日本の量にそろえる
 
 def prob(c, P, T):
     r = math.sqrt(max(P, 0)); return 1 / (1 + math.exp(-(c[0] + c[1] * r + c[2] * T + c[3] * max(T, 0) + c[4] * r * T / 10)))
-def limit(s, cm, n, P, T):
+# 明日だけは、湿度と風向きも入れた式 c を使う（x があるとき）。隠して当てた試験で、10cm以上の外れが3.8%減。湯田+7.0・岩手松尾+1.9・奥中山+2.6・雫石-1.4%
+#   湿度と風の値は、12月の降る日で、ゲレンデと麓がほぼ同じ範囲だった（2026-12-29 に確認）
+TOPC = {1: 1, 5: 1, 10: .80, 20: .45, 30: .15}
+def limit(s, cm, n, P, T, x=None):
+    if n <= 1 and x: return min(TOPC[cm], 1 / (1 + math.exp(-(-math.log(1 / prob(s['c'][cm][:5], P, T) - 1) + sum(a * b for a, b in zip(s['c'][cm][5:], x))))))
     a, b = min(TOP[cm][0], prob(s['a'][cm], P, T)), min(TOP[cm][1], prob(s['b'][cm], P, T))
     p = a if n <= 1 else (a + b) / 2 if n == 2 else b
     return min(p, TOP[cm][1] * LATE.get(n, 9)) if cm >= 10 else p
@@ -38,9 +45,9 @@ chance = lambda *a: round(limit(*a) * 20) / 20
 # 降る量の幅：10回に8回は入る見込みの範囲（下の1割と上の1割を除く）。1・5・10・20・30cm以上の確率をつないで読む
 #   隠して当てた試験で実際に入った割合：1日先 76〜88%・3日先 72〜86%（元の予報3cm以上の日）。元の予報が12cm以上の日は、幅からはみ出しやすい
 #   元の予報3〜12cmの日は、実際より平均で約5cm少なく出ていた（1日先、1241件）
-def span(s, n, P, T):
+def span(s, n, P, T, x=None):
     X = (0, 1, 5, 10, 20, 30, 60); Q = [1]
-    for cm in X[1:-1]: Q.append(min(Q[-1], limit(s, cm, n, P, T)))
+    for cm in X[1:-1]: Q.append(min(Q[-1], limit(s, cm, n, P, T, x)))
     Q.append(0)
     def at(p):
         for i in range(6):
@@ -62,6 +69,9 @@ def wind(H, k):     # リフトの動く8〜17時で一番強い、上空1400m�
     for m in ('best_match', 'gfs_seamless'):
         v = [(s, a) for t, s, a in zip(H['time'], H[f'wind_speed_850hPa_{m}'], H[f'wind_direction_850hPa_{m}']) if t[:10] == k and 8 <= int(t[11:13]) <= 17 and None not in (s, a)]
         if len(v) == 10: return max(v)
+def moist(H, k):    # 明日の式に足す3つ：湿度・風の東向き成分・北向き成分の1日平均（日本の予報。24時間そろったときだけ）
+    v = [z for t, *z in zip(H['time'], *(H[f'{c}_jma_seamless'] for c in ('relative_humidity_2m', 'wind_speed_10m', 'wind_direction_10m'))) if t[:10] == k and None not in z]
+    if len(v) == 24: return [sum(f(*z) for z in v) / 24 for f in (lambda h, w, a: h, lambda h, w, a: -w * math.sin(math.radians(a)), lambda h, w, a: -w * math.cos(math.radians(a)))]
 mark = lambda p: '◎' if p >= .55 else '○' if p >= .4 else '△' if p >= .25 else '×'
 
 now = datetime.now(timezone(timedelta(hours=9))); today = now.date()
@@ -69,7 +79,7 @@ API = os.environ.get('OM_TEST', 'https://previous-runs-api.open-meteo.com/v1/for
 def call():
     q = ''.join(f'&{k}=' + ','.join(str(s['at'][i]) for s in SPOT.values()) for i, k in enumerate(('latitude', 'longitude', 'elevation')))
     for i in range(4):                                  # 回数制限（429）などは、待って取り直す
-        try: return [x['hourly'] for x in json.load(urllib.request.urlopen(API + q + '&models=jma_seamless,gfs_seamless,best_match&hourly=precipitation,temperature_2m,snowfall,wind_speed_850hPa,wind_direction_850hPa', timeout=90))]
+        try: return [x['hourly'] for x in json.load(urllib.request.urlopen(API + q + '&models=jma_seamless,gfs_seamless,best_match&hourly=precipitation,temperature_2m,snowfall,wind_speed_850hPa,wind_direction_850hPa,relative_humidity_2m,wind_speed_10m,wind_direction_10m', timeout=90))]
         except Exception as e:
             print(f'取れない（{e}）'); time.sleep(0 if 'OM_TEST' in os.environ else 25)
 def days(H, k, f):                                      # 24時間そろった日だけ
@@ -98,13 +108,14 @@ for i, (name, s) in enumerate(SPOT.items()):
             P, Q, T, S = [D[x].get(k) for x in (('precipitation', 'jma_seamless'), ('precipitation', 'gfs_seamless'), ('temperature_2m', 'jma_seamless'), ('snowfall', 'best_match'))]
             # 2日先からは「日本とアメリカの平均」。過去2冬の3日前の採点で一番良かった（2日先・4日先からは未確認）
             if n >= 2 and P is not None and Q is not None: P = (P + Q * US) / 2
-            g = wind(J[i], k)
+            g, x = wind(J[i], k), moist(J[i], k)
         else:
-            r = G.get((s['rec'], k)); P, T, S = (float(r['降水mm']) / (1.17 if n >= 3 else 1), (float(r['最高気温']) + float(r['最低気温'])) / 2, float(r['降雪cm'])) if r else (None,) * 3; g = None
+            r = G.get((s['rec'], k)); P, T, S = (float(r['降水mm']) / (1.17 if n >= 3 else 1), (float(r['最高気温']) + float(r['最低気温'])) / 2, float(r['降雪cm'])) if r else (None,) * 3; g = x = None
         if None in (P, T, S): print(f'{d.month}/{d.day} 取れず'); continue
-        p, q, (lo, hi) = chance(s, 10, n, P, T), chance(s, 20, n, P, T), span(s, n, P, T)
+        p, q, (lo, hi) = chance(s, 10, n, P, T, x), chance(s, 20, n, P, T, x), span(s, n, P, T, x)
         v, h = (f'{DIR[round(g[1] / 22.5) % 16]} {g[0]:.0f}m', hits(name, g[1])) if g else ('－', '－')
         print(f"{d.month}/{d.day}({'月火水木金土日'[d.weekday()]}) | {mark(p)} {'目安' if n > 3 else ''}{p * 100:.0f}% | {q * 100:.0f}% | {lo}〜{hi} | {S:.0f} | {P:.0f} | {T:.0f}℃ | {v} | {h}")
+        if n == 1: print(f"   明日の式：{'湿度%.0f%%・東向き%.1fm・北向き%.1fm を入れた' % tuple(x) if x else '湿度と風が取れず、前の式を使った'}（前の式は {chance(s, 10, n, P, T) * 100:.0f}%・{'〜'.join(map(str, span(s, n, P, T)))}cm）")
         ROWS[name].append(dict(d=f'{d.month}/{d.day}', w='月火水木金土日'[d.weekday()], n=n, p=round(p * 100), q=round(q * 100), s=round(S), lo=lo, hi=hi, t=round(T), v=v, h=h))
 print()
 with tempfile.TemporaryDirectory() as t:                # 気象庁の、明日の予報（そのまま）
